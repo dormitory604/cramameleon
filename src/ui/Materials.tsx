@@ -3,6 +3,7 @@ import type { ReactNode } from 'react';
 import type { AppSession, ArchiveEntry, Document, MaterialScope, Source } from '../contracts/index.ts';
 import { importLocalFile, listLocalArchive } from '../tools/localMaterials.ts';
 import { RemoteMaterials } from './RemoteMaterials.tsx';
+import { IconChevronRight, IconClose, IconPaperclip, IconPlus, IconSearch } from './Icons.tsx';
 
 type MaterialComposerProps = {
  session?: AppSession | null;
@@ -116,30 +117,36 @@ export function MaterialComposer({session, scope, disabled, onChange, onBusy, on
     if (files.length) void importFiles(files);
    }}/>
   {(working || notice || needsRecovery || archive) && <div className="material-feedback">
-  {working&&<div role="status">{progress}<button type="button" onClick={cancel}>取消导入</button></div>}
-  {notice&&<div className="material-notice" role="status">{notice}</div>}
+  {working&&<div className="material-status-row" role="status"><span>{progress}</span><button type="button" onClick={cancel}>取消导入</button></div>}
+  {notice&&<div className="material-notice-row"><div className="material-notice" role="status">{notice}</div>{!working&&<button type="button" className="notice-dismiss" aria-label="关闭导入提示" title="关闭提示" onClick={()=>{setNotice('');setNeedsRecovery(false);}}><IconClose size={14}/></button>}</div>}
   {needsRecovery&&<p className="material-warning" aria-label="导入恢复办法">失败文件未加入已选资料。请确认文件完整、拆分过大文件或重新导出后，用“导入本地资料”重新导入；扫描件请先在本机转为可复制文本，再另存为 TXT／Markdown 导入。不完整的图表和公式请对照原文件。</p>}
   {archive&&<section aria-label="ZIP 目录" className="archive-list">
    <strong>{archive.file.name} · 先选文件再解析</strong>
-   {archive.entries.map(entry=><label key={entry.name}><input type="checkbox" disabled={locked||!entry.supported} checked={archive.selected.includes(entry.name)} onChange={e=>setArchive({...archive,selected:e.target.checked?[...archive.selected,entry.name]:archive.selected.filter(n=>n!==entry.name)})}/>{entry.name}（{Math.ceil(entry.size/1024)} KB）{!entry.supported&&' · 格式不支持或超过 20MB'}</label>)}
-   <button type="button" disabled={locked||!archive.selected.length||archive.selected.length>20} onClick={()=>void importFiles([archive.file],archive.selected)}>解析选中条目</button>
-   <button type="button" disabled={working} onClick={()=>setArchive(null)}>关闭目录</button>
+   {archive.entries.map(entry=><label key={entry.name}><input type="checkbox" disabled={locked||!entry.supported} checked={archive.selected.includes(entry.name)} onChange={e=>setArchive({...archive,selected:e.target.checked?[...archive.selected,entry.name]:archive.selected.filter(n=>n!==entry.name)})}/><span>{entry.name}（{Math.ceil(entry.size/1024)} KB）{!entry.supported&&' · 格式不支持或超过 20MB'}</span></label>)}
+   <div className="archive-actions">
+    <button type="button" disabled={locked||!archive.selected.length||archive.selected.length>20} onClick={()=>void importFiles([archive.file],archive.selected)}>解析选中条目</button>
+    <button type="button" disabled={working} onClick={()=>setArchive(null)}>关闭目录</button>
+   </div>
   </section>}
   </div>}
   {!!scope.documents.length && <details className="materials-panel">
-   <summary><span>学习资料（已选 {scope.selectedIds.length}/{scope.documents.length}）</span><span className="material-names">{scope.documents.map(doc => doc.title).join('、')}</span></summary>
+   <summary><IconChevronRight size={14} className="disclosure-arrow"/><span className="material-summary-label">学习资料（已选 {scope.selectedIds.length}/{scope.documents.length}）</span><span className="material-names">{scope.documents.map(doc => doc.title).join('、')}</span></summary>
    <p className="materials-hint" aria-label="本轮资料范围" role="status">{!selected.length?'尚未勾选资料，没有可检索的本地文件。请勾选下方文件、导入其他资料，或直接在问题中粘贴原文；也可明确选择按通用知识回答。':`本轮已选 ${selected.length} 份资料，仅检索已选文件的可用文本；勾选不代表已读取全文。可取消勾选或移除以调整范围。`}</p>
    <ul className="material-list">{scope.documents.map(doc=><li key={doc.id}>
-   <label><input type="checkbox" aria-label={`使用资料 ${doc.title}`} disabled={locked} checked={scope.selectedIds.includes(doc.id)} onChange={e=>onChange({...scope,selectedIds:e.target.checked?[...scope.selectedIds,doc.id]:scope.selectedIds.filter(id=>id!==doc.id)})}/>{doc.title}</label>
-   <small>{doc.chunkCount??doc.chunks.length} 个文本块</small>
-   {doc.remoteRef&&<a href={doc.remoteRef.url} target="_blank" rel="noreferrer">旧站原资料</a>}
-   <select aria-label={`资料类型 ${doc.title}`} disabled={locked} value={doc.kind??'material'} onChange={e=>onChange({...scope,documents:scope.documents.map(d=>d.id===doc.id?{...d,kind:e.target.value as Document['kind']}:d)})}><option value="material">普通资料</option><option value="past_paper">历年试题（自行确认）</option></select>
-   {doc.chunks.length>0 && <button type="button" onClick={()=>onSource(doc.chunks[0])}>查看文本：{doc.title}</button>}
-   <button type="button" disabled={locked} onClick={()=>onChange({documents:scope.documents.filter(d=>d.id!==doc.id),selectedIds:scope.selectedIds.filter(id=>id!==doc.id)})}>移除：{doc.title}</button>
-   {!doc.chunks.length&&!doc.chunkCount&&<p className="material-warning">没有可用文本。请取消勾选并移除此资料，换用可复制文本的文件重新导入。</p>}
-   {doc.warnings.map((warning,i)=><p className="material-warning" key={i}>{warning}</p>)}
-   {!!doc.warnings.length&&<p className="material-warning">请查看缓存文本并对照原文件；缺失内容可另存为 TXT／Markdown 补充导入，或取消勾选此资料后重选。</p>}
-  </li>)}</ul>
+    <div className="material-item-head">
+     <label><input type="checkbox" aria-label={`使用资料 ${doc.title}`} disabled={locked} checked={scope.selectedIds.includes(doc.id)} onChange={e=>onChange({...scope,selectedIds:e.target.checked?[...scope.selectedIds,doc.id]:scope.selectedIds.filter(id=>id!==doc.id)})}/><span>{doc.title}</span></label>
+     <small>{doc.chunkCount??doc.chunks.length} 个文本块</small>
+     {doc.remoteRef&&<a href={doc.remoteRef.url} target="_blank" rel="noreferrer">旧站原资料</a>}
+    </div>
+    <div className="material-item-controls">
+     <select aria-label={`资料类型 ${doc.title}`} disabled={locked} value={doc.kind??'material'} onChange={e=>onChange({...scope,documents:scope.documents.map(d=>d.id===doc.id?{...d,kind:e.target.value as Document['kind']}:d)})}><option value="material">普通资料</option><option value="past_paper">历年试题（自行确认）</option></select>
+     {doc.chunks.length>0 && <button type="button" onClick={()=>onSource(doc.chunks[0])}>查看文本：{doc.title}</button>}
+     <button type="button" className="material-remove" disabled={locked} onClick={()=>onChange({documents:scope.documents.filter(d=>d.id!==doc.id),selectedIds:scope.selectedIds.filter(id=>id!==doc.id)})}>移除：{doc.title}</button>
+    </div>
+    {!doc.chunks.length&&!doc.chunkCount&&<p className="material-warning">没有可用文本。请取消勾选并移除此资料，换用可复制文本的文件重新导入。</p>}
+    {doc.warnings.map((warning,i)=><p className="material-warning" key={i}>{warning}</p>)}
+    {!!doc.warnings.length&&<p className="material-warning">请查看缓存文本并对照原文件；缺失内容可另存为 TXT／Markdown 补充导入，或取消勾选此资料后重选。</p>}
+   </li>)}</ul>
   </details>}
   {children}
   <div className="composer-bar">
@@ -154,22 +161,22 @@ export function MaterialComposer({session, scope, disabled, onChange, onBusy, on
      menuTrigger.current?.focus();
     }}
    >
-    <button ref={menuTrigger} className="composer-add-button" type="button" aria-label="添加" aria-expanded={menuOpen && !locked} aria-controls="composer-add-options" disabled={locked}
+    <button ref={menuTrigger} className="composer-add-button" type="button" aria-label="添加" title="添加资料" aria-expanded={menuOpen && !locked} aria-controls="composer-add-options" disabled={locked}
      onClick={event => {
       event.currentTarget.focus();
       setMenuOpen(open => !open);
      }}>
-     <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" aria-hidden="true"><path d="M12 5v14M5 12h14"/></svg>
+     <IconPlus size={17}/>
     </button>
     <div id="composer-add-options" className="composer-add-options" hidden={!menuOpen || locked}>
-     {session?.mode==='old-site'&&<button type="button" onClick={()=>{setMenuOpen(false);setRemoteOpen(true);}}>搜索课程资料</button>}
+     {session?.mode==='old-site'&&<button type="button" onClick={()=>{setMenuOpen(false);setRemoteOpen(true);}}><IconSearch size={16}/><span>搜索课程资料</span></button>}
      <button type="button" aria-describedby="composer-file-help" onClick={() => {
       menuTrigger.current?.focus();
       setMenuOpen(false);
       fileInput.current?.click();
      }}>
-      <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d="M21 11.5l-8.7 8.7a5 5 0 0 1-7.1-7.1l9.2-9.2a3.5 3.5 0 0 1 5 5l-9.2 9.2a2 2 0 0 1-2.8-2.8l8.5-8.5"/></svg>
-      添加文件
+      <IconPaperclip size={16}/>
+      <span>添加文件</span>
      </button>
      <p id="composer-file-help" className="materials-hint">也可拖到输入框。支持 TXT、Markdown、文本 PDF、DOCX、PPTX、ZIP，单文件 20 MB。文件在本机解析，提问时仅发送必要片段。</p>
     </div>
