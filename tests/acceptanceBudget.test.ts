@@ -183,7 +183,7 @@ test('unexpected runner failure still writes a report naming every unexecuted ca
 
 test('the 12 historical teaching cases run through the budgeted runner and every id is accounted for', async () => {
   const { teachingCases } = await import('../scripts/acceptance/teachingCases.ts');
-  const history = JSON.parse(await readFile(new URL('../docs/evidence/teaching-acceptance-2026-11-04.json', import.meta.url), 'utf8'));
+  const history = JSON.parse(await readFile(new URL('../docs/B/evidence/teaching-acceptance-2026-11-04.json', import.meta.url), 'utf8'));
   assert.deepEqual(teachingCases.map(c => c.id), history.cases.map((c: any) => c.name));
   const up = upstream(Array.from({ length: 20 }, () => ({ usage: [2500, 300] as [number, number], text: '没有资料，无法据资料回答。' })));
   const report = await runAcceptance({ ...(await paths()), phase: 'spec-4', limit: 30000, fetcher: up.fetcher, cases: teachingCases });
@@ -197,7 +197,7 @@ test('the 12 historical teaching cases run through the budgeted runner and every
 
 test('review-followup live check rejects the historical "only dependent events need conditional probability" error (#12)', async () => {
   const { contentChecks } = await import('../scripts/acceptance/teachingCases.ts');
-  const history = JSON.parse(await readFile(new URL('../docs/evidence/teaching-acceptance-2026-11-04.json', import.meta.url), 'utf8'));
+  const history = JSON.parse(await readFile(new URL('../docs/B/evidence/teaching-acceptance-2026-11-04.json', import.meta.url), 'utf8'));
   const old = history.cases.find((c: any) => c.name === 'review-followup').output as string;
   assert.throws(() => contentChecks.conditionalProbabilityAppliesWhenIndependent(old), /独立/);
   assert.doesNotThrow(() => contentChecks.conditionalProbabilityAppliesWhenIndependent(old.replace('不独立才需用条件概率', '条件概率对独立与否都适用')));

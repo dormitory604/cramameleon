@@ -1,12 +1,12 @@
 # 单选题闭环回归（Issue #7）
 
-> 历史验收记录：本文仅反映当时的实现、命令与验证结果，不代表当前功能或部署状态。现行说明见 [项目 README](../README.md) 和 [文档目录](README.md)。
+> 历史验收记录：本文仅反映当时的实现、命令与验证结果，不代表当前功能或部署状态。现行说明见 [项目 README](../../README.md) 和 [文档目录](../README.md)。
 
 本报告对应 [#7：单选题作答、题目答疑与下一题](https://github.com/dormitory604/cramameleon/issues/7)，属于 [父规格 #4](https://github.com/dormitory604/cramameleon/issues/4) 的练习路径。基线为 `73cd696defd170b5bc0de02bccf29e45365130cb`，使用当前内部应用会话和本地资料能力。本任务不开展付费模型重跑，真实模型补验由 #12 通过 #11 的阶段预算执行器统一运行。
 
 ## 历史内容复核
 
-复核依据为保留不变的 [2026-11-04 原始记录](evidence/teaching-acceptance-2026-11-04.json) 中的 `exam-first`、`exam-next`。历史 `passed` 只描述当时脚本的检查结果；以下内容复核与本轮浏览器验证分别记录。
+复核依据为保留不变的 [2026-11-04 原始记录](../B/evidence/teaching-acceptance-2026-11-04.json) 中的 `exam-first`、`exam-next`。历史 `passed` 只描述当时脚本的检查结果；以下内容复核与本轮浏览器验证分别记录。
 
 ### exam-first
 
@@ -38,7 +38,7 @@
 
 两例未发现必须修复的计算、唯一答案或题设错误。两例历史用量合计 17,305 token，属于旧记录，不是本阶段消耗。
 
-原 [教学验收脚本](../scripts/acceptance-teaching.ts) 为 `exam-next` 手工拼接“已出题及用户正确作答”与完整 Quiz JSON，没有通过真实页面产生并提交具体选项。因此旧记录不能证明本地作答、看答案、答疑后的下一题入口、来源恢复或请求计数。当前验证必须补齐这些浏览器证据。
+原 [教学验收脚本](../../scripts/acceptance-teaching.ts) 为 `exam-next` 手工拼接“已出题及用户正确作答”与完整 Quiz JSON，没有通过真实页面产生并提交具体选项。因此旧记录不能证明本地作答、看答案、答疑后的下一题入口、来源恢复或请求计数。当前验证必须补齐这些浏览器证据。
 
 ## 本轮发现与处理
 

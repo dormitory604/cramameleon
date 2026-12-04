@@ -1,6 +1,6 @@
 # 本地资料选择与来源核对 — issue #6
 
-> 历史验收记录：本文仅反映当时的实现、命令与验证结果，不代表当前功能或部署状态。现行说明见 [项目 README](../README.md) 和 [文档目录](README.md)。
+> 历史验收记录：本文仅反映当时的实现、命令与验证结果，不代表当前功能或部署状态。现行说明见 [项目 README](../../README.md) 和 [文档目录](../README.md)。
 
 本记录覆盖 #6 的 A 侧实现与评审修复。原实现从 `73cd696defd170b5bc0de02bccf29e45365130cb` 开始；本次评审修复在 `implement/issue-6-review-fixes`，基线为集成分支 `e98f14fc6f6af86cc1c58a21a2d9fdfe39811ba2`，修改前 merge-base 与集成 tip 一致。历史证据文件保持原样。已有 PR #13，本记录不代表 PR 已合并。
 
@@ -16,7 +16,7 @@
 
 ## 三项历史记录逐项复核
 
-原始记录为 [teaching-acceptance-2026-11-04.json](evidence/teaching-acceptance-2026-11-04.json)，对应旧说明为 [Agent 教学执行验收](Agent教学执行验收-2026-11-04.md) 和 [本地资料闭环验收](本地资料闭环验收-2026-11-04.md)。
+原始记录为 [teaching-acceptance-2026-11-04.json](../B/evidence/teaching-acceptance-2026-11-04.json)，对应旧说明为 [Agent 教学执行验收](../B/Agent教学执行验收-2026-11-04.md) 和 [本地资料闭环验收](../B/本地资料闭环验收-2026-11-04.md)。
 
 | 用例 | 历史内容质量与资料依据 | 当前修正、验证与剩余工作 |
 | --- | --- | --- |
