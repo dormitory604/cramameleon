@@ -8,6 +8,7 @@ import (
 	"io"
 	"net/http"
 	"net/url"
+	"regexp"
 	"strings"
 	"time"
 	"unicode/utf8"
@@ -54,6 +55,7 @@ type webSearchRequest struct {
 	Query  string `json:"query"`
 	TurnID string `json:"turnId"`
 	CallID string `json:"callId"`
+	Scope  string `json:"scope,omitempty"`
 }
 
 type webSearchResult struct {
@@ -62,6 +64,39 @@ type webSearchResult struct {
 	Summary     string `json:"summary"`
 	SiteName    string `json:"siteName,omitempty"`
 	PublishedAt string `json:"publishedAt,omitempty"`
+}
+
+var (
+	webSearchSiteOperator = regexp.MustCompile(`(?i)\bsite\s*:`)
+	moocCoursePath        = regexp.MustCompile(`^/course/[A-Za-z0-9_-]+-([0-9]+)/?$`)
+	bilibiliVideoPath     = regexp.MustCompile(`^/video/(BV[A-Za-z0-9]{10}|av[0-9]+)/?$`)
+	positiveURLID         = regexp.MustCompile(`^[1-9][0-9]*$`)
+)
+
+func webSearchQuery(query, scope string) (string, error) {
+	query = strings.TrimSpace(query)
+	if query == "" || utf8.RuneCountInString(query) > 128 {
+		return "", fmt.Errorf("请输入 1 至 128 个字符的搜索词")
+	}
+	var domain string
+	switch scope {
+	case "":
+		return query, nil
+	case "mooc":
+		domain = "icourse163.org"
+	case "bilibili":
+		domain = "bilibili.com"
+	default:
+		return "", fmt.Errorf("课程搜索仅支持中国大学 MOOC 和 B 站")
+	}
+	if webSearchSiteOperator.MatchString(query) {
+		return "", fmt.Errorf("课程搜索的站点由平台选项指定，请只填写课程或知识点")
+	}
+	query += " site:" + domain
+	if utf8.RuneCountInString(query) > 128 {
+		return "", fmt.Errorf("课程搜索词与站点条件合计最多 128 个字符，请缩短搜索词")
+	}
+	return query, nil
 }
 
 // Count attempts before calling the provider. A cancelled request may already have reached it.
@@ -90,9 +125,9 @@ func (s *appServer) webSearch(c *gin.Context) {
 		fail(c, http.StatusBadRequest, "INVALID_REQUEST", "网页搜索请求格式无效")
 		return
 	}
-	input.Query = strings.TrimSpace(input.Query)
-	if input.Query == "" || utf8.RuneCountInString(input.Query) > 128 {
-		fail(c, http.StatusBadRequest, "INVALID_REQUEST", "请输入 1 至 128 个字符的搜索词")
+	query, err := webSearchQuery(input.Query, input.Scope)
+	if err != nil {
+		fail(c, http.StatusBadRequest, "INVALID_REQUEST", err.Error())
 		return
 	}
 	ctx, cancel := context.WithTimeout(c.Request.Context(), webSearchTimeout)
@@ -110,7 +145,7 @@ func (s *appServer) webSearch(c *gin.Context) {
 		Query       string `json:"query"`
 		Count       int    `json:"count"`
 		NeedContent bool   `json:"need_content"`
-	}{Query: input.Query, Count: webSearchResultLimit})
+	}{Query: query, Count: webSearchResultLimit})
 	request, err := http.NewRequestWithContext(ctx, http.MethodPost, s.searchEndpoint, bytes.NewReader(body))
 	if err != nil {
 		fail(c, http.StatusBadGateway, "WEB_SEARCH_UNAVAILABLE", "网页搜索服务暂不可用")
@@ -143,7 +178,7 @@ func (s *appServer) webSearch(c *gin.Context) {
 		fail(c, http.StatusBadGateway, "WEB_SEARCH_UNAVAILABLE", "网页搜索服务暂不可用")
 		return
 	}
-	results, err := decodeWebSearchResults(response.Body)
+	results, err := decodeWebSearchResults(response.Body, input.Scope)
 	if err != nil {
 		if ctx.Err() == context.DeadlineExceeded {
 			fail(c, http.StatusGatewayTimeout, "WEB_SEARCH_TIMEOUT", "网页搜索超时")
@@ -155,7 +190,7 @@ func (s *appServer) webSearch(c *gin.Context) {
 	c.JSON(http.StatusOK, gin.H{"results": results, "searchedAt": time.Now().UTC().Format(time.RFC3339)})
 }
 
-func decodeWebSearchResults(reader io.Reader) ([]webSearchResult, error) {
+func decodeWebSearchResults(reader io.Reader, scope string) ([]webSearchResult, error) {
 	var payload struct {
 		Results []struct {
 			Title    string `json:"title"`
@@ -184,6 +219,13 @@ func decodeWebSearchResults(reader io.Reader) ([]webSearchResult, error) {
 		address.Host = strings.ToLower(address.Host)
 		address.Fragment = ""
 		key := address.String()
+		siteName := trimSearchText(item.SiteName, 100)
+		if scope != "" {
+			link, key, siteName = courseSearchLink(address, scope)
+			if link == "" {
+				continue
+			}
+		}
 		title := strings.TrimSpace(item.Title)
 		if seen[key] || title == "" {
 			continue
@@ -191,6 +233,9 @@ func decodeWebSearchResults(reader io.Reader) ([]webSearchResult, error) {
 		summary := strings.TrimSpace(item.Summary)
 		if summary == "" {
 			summary = strings.TrimSpace(item.Snippet)
+		}
+		if scope != "" && summary == "" {
+			continue
 		}
 		publishedAt := ""
 		if date, err := time.Parse(time.RFC3339, item.Date); err == nil {
@@ -200,7 +245,7 @@ func decodeWebSearchResults(reader io.Reader) ([]webSearchResult, error) {
 			Title:       trimSearchText(title, 200),
 			URL:         link,
 			Summary:     trimSearchText(summary, 800),
-			SiteName:    trimSearchText(item.SiteName, 100),
+			SiteName:    siteName,
 			PublishedAt: publishedAt,
 		})
 		seen[key] = true
@@ -209,6 +254,54 @@ func decodeWebSearchResults(reader io.Reader) ([]webSearchResult, error) {
 		}
 	}
 	return results, nil
+}
+
+func courseSearchLink(address *url.URL, scope string) (link, key, siteName string) {
+	if address.Port() != "" {
+		return "", "", ""
+	}
+	host := address.Hostname()
+	params := address.Query()
+	address.RawPath = ""
+	address.RawQuery = ""
+	address.ForceQuery = false
+	switch scope {
+	case "mooc":
+		if host != "www.icourse163.org" && host != "icourse163.org" {
+			return "", "", ""
+		}
+		courseParams := url.Values{}
+		if address.Path == "/course/detail.htm" && positiveURLID.MatchString(params.Get("cid")) {
+			key = params.Get("cid")
+			courseParams.Set("cid", key)
+		} else if match := moocCoursePath.FindStringSubmatch(address.Path); match != nil {
+			key = match[1]
+		} else {
+			return "", "", ""
+		}
+		if term := params.Get("tid"); positiveURLID.MatchString(term) {
+			courseParams.Set("tid", term)
+		}
+		address.RawQuery = courseParams.Encode()
+		siteName = "中国大学 MOOC"
+	case "bilibili":
+		if host != "www.bilibili.com" && host != "bilibili.com" && host != "m.bilibili.com" {
+			return "", "", ""
+		}
+		match := bilibiliVideoPath.FindStringSubmatch(address.Path)
+		if match == nil {
+			return "", "", ""
+		}
+		key = match[1]
+		if part := params.Get("p"); positiveURLID.MatchString(part) && part != "1" {
+			address.RawQuery = url.Values{"p": {part}}.Encode()
+			key += ":" + part
+		}
+		siteName = "哔哩哔哩"
+	default:
+		return "", "", ""
+	}
+	return address.String(), key, siteName
 }
 
 func trimSearchText(value string, limit int) string {
