@@ -21,6 +21,14 @@ function Base({ size = 16, children, ...props }: IconProps) {
   );
 }
 
+export function IconExternalLink(props: IconProps) {
+  return <Base {...props}><path d="M13 5h6v6m0-6-8 8"/><path d="M19 13v5a1 1 0 0 1-1 1H6a1 1 0 0 1-1-1V6a1 1 0 0 1 1-1h5"/></Base>;
+}
+
+export function IconPlay(props: IconProps) {
+  return <Base {...props}><rect x="3" y="5" width="18" height="14" rx="3"/><path d="m10 9 5 3-5 3Z"/></Base>;
+}
+
 export function IconPlus(props: IconProps) {
   return <Base {...props}><path d="M12 5v14M5 12h14" /></Base>;
 }

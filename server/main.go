@@ -44,6 +44,8 @@ type appServer struct {
 	slots          chan struct{}
 	parseSlots     chan struct{}
 	remoteCache    remoteCache
+	previewSlots   chan struct{}
+	previewCache   remoteCache
 	users          sync.Map
 	loginMu        sync.Mutex
 	loginFailures  int
@@ -159,7 +161,7 @@ func (s *appServer) session(c *gin.Context) {
 // The old site's public preview pages are framed directly; Office formats go
 // through Microsoft's viewer, which fetches the old site's public URL itself.
 func contentSecurityPolicy(oldSite string) string {
-	frames, images := "'self'", "'self' data:"
+	frames, images := "'self'", "'self' data: https://*.hdslb.com https://edu-image.nosdn.127.net https://mooc-image.nosdn.127.net"
 	if oldSite != "" {
 		frames += " " + oldSite + " https://view.officeapps.live.com"
 		images += " " + oldSite
@@ -169,6 +171,7 @@ func contentSecurityPolicy(oldSite string) string {
 
 func newServer(cfg config, db *store) (*appServer, *gin.Engine) {
 	s := &appServer{cfg: cfg, store: db, client: &http.Client{Timeout: cfg.timeout, CheckRedirect: func(_ *http.Request, _ []*http.Request) error { return http.ErrUseLastResponse }}, endpoint: "https://api.deepseek.com/chat/completions", searchEndpoint: "https://api.deepseek.com/v1/tools/search", slots: make(chan struct{}, 2), parseSlots: make(chan struct{}, 1)}
+	s.previewSlots = make(chan struct{}, 4)
 	gin.SetMode(gin.ReleaseMode)
 	r := gin.New()
 	// Only a reverse proxy on the application host may supply the client address.
@@ -282,6 +285,7 @@ func newServer(cfg config, db *store) (*appServer, *gin.Engine) {
 	})
 	api.POST("/model", s.model)
 	api.POST("/web-search", s.webSearch)
+	api.GET("/course-preview", s.coursePreview)
 	api.GET("/old-site/*path", s.materials)
 	api.POST("/old-site-verify", s.verifyRemoteQuestion)
 	api.POST("/old-site/*path", s.materials)

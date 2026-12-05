@@ -743,6 +743,57 @@ button:disabled { cursor: not-allowed; opacity: .5; }
 .sources button svg { flex: none; color: var(--faint); }
 .sources button:hover { background: var(--hover); border-color: var(--border-strong); color: var(--text); }
 
+.web-source-list { display: grid; gap: 8px; width: min(100%, 540px); }
+.web-source-card {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  align-items: center;
+  gap: 4px;
+  padding-right: 6px;
+  border: 1px solid var(--border);
+  border-radius: 12px;
+  background: var(--panel);
+}
+.web-source-card:hover { border-color: var(--border-strong); }
+.web-source-destination {
+  display: grid;
+  grid-template-columns: 108px minmax(0, 1fr) auto;
+  align-items: center;
+  gap: 11px;
+  padding: 8px;
+  border-radius: 11px;
+  color: var(--text);
+  text-decoration: none;
+}
+.web-source-destination:hover { background: var(--code-bg); }
+.web-source-cover {
+  position: relative;
+  display: grid;
+  place-items: center;
+  aspect-ratio: 16 / 10;
+  overflow: hidden;
+  border-radius: 8px;
+  background: var(--accent-soft);
+  color: var(--accent);
+}
+.web-source-card[data-platform="bilibili"] .web-source-cover {
+  background: color-mix(in srgb, #e96493 15%, var(--panel));
+  color: color-mix(in srgb, #d34f80 75%, var(--text));
+}
+.web-source-cover img { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; }
+.web-source-duration { position: absolute; right: 4px; bottom: 4px; padding: 1px 4px; border-radius: 4px; background: rgb(0 0 0 / .70); color: #fff; font-size: 10px; }
+.web-source-copy { display: grid; min-width: 0; gap: 3px; }
+.web-source-platform, .web-source-meta, .web-source-part { color: var(--muted); font-size: 12px; }
+.web-source-platform, .web-source-meta, .web-source-part { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.web-source-title { display: -webkit-box; overflow: hidden; -webkit-box-orient: vertical; -webkit-line-clamp: 2; font-size: 14px; line-height: 1.4; overflow-wrap: anywhere; }
+.web-source-external { color: var(--muted); }
+.web-source-inspect { display: grid; place-items: center; width: 36px; min-height: 40px; border: 1px solid var(--border); border-radius: 8px; background: transparent; color: var(--muted); }
+.web-source-inspect:hover { color: var(--accent); background: var(--hover); }
+@media (max-width: 540px) {
+  .web-source-destination { grid-template-columns: 76px minmax(0, 1fr) auto; gap: 8px; }
+  .web-source-card { gap: 0; padding-right: 4px; }
+}
+
 /* Composer */
 .composer-wrap { flex: none; max-width: 760px; width: 100%; margin: 0 auto; padding: 8px 20px 18px; }
 .composer {

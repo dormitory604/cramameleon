@@ -4,11 +4,12 @@ import { quizBoards } from '../contracts/index.ts';
 import type { AgentAction, AppSession, ChatMessage, EntryConfig, Source } from '../contracts/index.ts';
 import { MaterialComposer } from './Materials.tsx';
 import { SourceViewer } from './SourceViewer.tsx';
+import { MessageSources } from './MessageSources.tsx';
 import { Markdown, stripQuizRecords } from './Markdown.tsx';
 import { ThemeToggle } from './Theme.tsx';
 import { MessageTools } from './MessageTools.tsx';
 import { MessageEditor } from './MessageEditor.tsx';
-import { IconArrowDown, IconBook, IconCheck, IconChevronRight, IconClose, IconMenu, IconPlus, IconSend, IconSidebar, IconSource, IconStop, IconTool } from './Icons.tsx';
+import { IconArrowDown, IconBook, IconCheck, IconChevronRight, IconClose, IconMenu, IconPlus, IconSend, IconSidebar, IconStop, IconTool } from './Icons.tsx';
 import { PiAgentAdapter } from '../agent/PiAgentAdapter.ts';
 import { buildLearningHistory } from '../session/learningContext.ts';
 import { useLocalRecords } from '../session/useLocalRecords.ts';
@@ -613,7 +614,7 @@ export function App() {
                     </div>}
                   </div>;
                 })}
-                {!!sources.length && <div className="sources">{sources.map(item => <button type="button" key={JSON.stringify([item.documentId, item.chunkId])} aria-label={`▧ ${item.title}`} onClick={() => setSource(item)}><IconSource size={13}/><span>{item.title}</span></button>)}</div>}
+                {!!sources.length && <MessageSources sources={sources} onInspect={setSource}/>}
                 {message.status !== 'running' && <div className="msg-actions">
                   {index === current.length - 1 && nextQuestionAvailable && <button type="button" className="action-btn action-primary" disabled={!canRun} onClick={nextQuestion}>下一题</button>}
                   {index === current.length - 1 && !boards.length && message.status === 'completed' && states[conversationId]?.phase === 'learning' && <button type="button" className="action-btn action-primary" disabled={!canRun} onClick={() => void run('请继续讲。', undefined, { type: 'continue' })}>继续学习</button>}
