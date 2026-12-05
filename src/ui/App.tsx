@@ -1,4 +1,5 @@
-import { useEffect, useMemo, useRef, useState } from 'react';
+import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
+import type { CSSProperties, PointerEvent as ReactPointerEvent } from 'react';
 import { quizBoards } from '../contracts/index.ts';
 import type { AgentAction, AppSession, ChatMessage, EntryConfig, Source } from '../contracts/index.ts';
 import { MaterialComposer } from './Materials.tsx';
@@ -7,6 +8,7 @@ import { Markdown, stripQuizRecords } from './Markdown.tsx';
 import { ThemeToggle } from './Theme.tsx';
 import { MessageTools } from './MessageTools.tsx';
 import { MessageEditor } from './MessageEditor.tsx';
+import { IconArrowDown, IconBook, IconCheck, IconChevronRight, IconClose, IconMenu, IconPlus, IconSend, IconSidebar, IconSource, IconStop, IconTool } from './Icons.tsx';
 import { PiAgentAdapter } from '../agent/PiAgentAdapter.ts';
 import { buildLearningHistory } from '../session/learningContext.ts';
 import { useLocalRecords } from '../session/useLocalRecords.ts';
@@ -14,6 +16,23 @@ import { LEGACY_CONVERSATION_ID } from '../session/appStore.ts';
 import { prepareMessageEdit } from '../session/messageEditing.ts';
 
 const LOGO = import.meta.env.BASE_URL + 'logo-192.png';
+const SIDEBAR_WIDTH_KEY = 'cramameleon.sidebarWidth';
+const SIDEBAR_COLLAPSED_KEY = 'cramameleon.sidebarCollapsed';
+const SIDEBAR_DEFAULT = 264;
+const SIDEBAR_MIN = 200;
+const SIDEBAR_MAX = 420;
+const clampSidebarWidth = (width: number) => Math.min(SIDEBAR_MAX, Math.max(SIDEBAR_MIN, Math.round(width)));
+
+function readSidebarWidth(): number {
+  try {
+    const saved = Number(localStorage.getItem(SIDEBAR_WIDTH_KEY));
+    return Number.isFinite(saved) && saved >= SIDEBAR_MIN && saved <= SIDEBAR_MAX ? saved : SIDEBAR_DEFAULT;
+  } catch { return SIDEBAR_DEFAULT; }
+}
+function readSidebarCollapsed(): boolean {
+  try { return localStorage.getItem(SIDEBAR_COLLAPSED_KEY) === '1'; }
+  catch { return false; }
+}
 
 // UI consumes business events only; the Agent owns model/tool scheduling.
 type Health = { status: string; stats?: { active: number; requests: number; completed: number; cancelled: number } };
@@ -92,8 +111,14 @@ export function App() {
   const [exitRisk, setExitRisk] = useState(false);
   const [source, setSource] = useState<Source | null>(null);
   const [sidebarOpen, setSidebarOpen] = useState(false);
+  const [sidebarCollapsed, setSidebarCollapsed] = useState(readSidebarCollapsed);
+  const [sidebarWidth, setSidebarWidth] = useState(readSidebarWidth);
+  const [resizingSidebar, setResizingSidebar] = useState(false);
+  const [showScrollBottom, setShowScrollBottom] = useState(false);
   const [query, setQuery] = useState('');
   const chat = useRef<HTMLElement>(null);
+  const mobileMenuTrigger = useRef<HTMLButtonElement>(null);
+  const resizeCleanup = useRef<(() => void) | null>(null);
   // Follow new output only while the learner is at the bottom; reading history pauses it.
   const following = useRef(true);
   const textarea = useRef<HTMLTextAreaElement>(null);
@@ -206,8 +231,32 @@ export function App() {
     detachActiveTurn();
     setImporting(false); setInput(''); setSource(null); setQuery(''); setExitRisk(false);
   }, [appSession?.user.id]);
-  useEffect(() => { following.current = true; }, [conversationId]);
-  useEffect(() => { const el = chat.current; if (el && following.current) el.scrollTop = el.scrollHeight; }, [messages, conversationId]);
+  useEffect(() => {
+    try { localStorage.setItem(SIDEBAR_WIDTH_KEY, String(sidebarWidth)); } catch { /* 仅本次生效 */ }
+  }, [sidebarWidth]);
+  useEffect(() => {
+    try { localStorage.setItem(SIDEBAR_COLLAPSED_KEY, sidebarCollapsed ? '1' : '0'); } catch { /* 仅本次生效 */ }
+  }, [sidebarCollapsed]);
+  useEffect(() => () => { resizeCleanup.current?.(); }, []);
+  useEffect(() => {
+    if (!sidebarOpen) return;
+    function onKeyDown(event: KeyboardEvent) {
+      if (event.key !== 'Escape') return;
+      event.preventDefault();
+      setSidebarOpen(false);
+      requestAnimationFrame(() => mobileMenuTrigger.current?.focus());
+    }
+    window.addEventListener('keydown', onKeyDown);
+    return () => window.removeEventListener('keydown', onKeyDown);
+  }, [sidebarOpen]);
+  useEffect(() => { following.current = true; setShowScrollBottom(false); }, [conversationId]);
+  useLayoutEffect(() => {
+    const el = chat.current;
+    if (el && following.current) {
+      el.scrollTop = el.scrollHeight;
+      setShowScrollBottom(false);
+    }
+  }, [messages, conversationId]);
   useEffect(() => {
     const el = textarea.current;
     if (!el) return;
@@ -278,6 +327,7 @@ export function App() {
     const initialState = edit ? edit.message.learningStateBefore ?? { preferences: '', progress: '' } : states[conversationId] ?? { preferences: '', progress: '' };
     let modelNotConfigured = false;
     following.current = true;
+    setShowScrollBottom(false);
     active.current = { id, conversationId, controller }; setBusy(true); if (!edit) setInput(''); setNotice(''); setEditing(null);
     if (edit) {
       const { archiveId } = edit;
@@ -327,12 +377,51 @@ export function App() {
     updateMessage(messageId, message => ({ ...message, quizzes: quizBoards(message).map(board =>
       board.quiz.id === quizId && !board.revealed ? { ...board, selectedOption, revealed: true } : board) }));
   }
-  function moveQuiz(messageId: string, offset: number) {
+  function startSidebarResize(event: ReactPointerEvent<HTMLDivElement>) {
+    if (event.button !== 0 || sidebarCollapsed) return;
+    event.preventDefault();
+    resizeCleanup.current?.();
+    const startX = event.clientX;
+    const startWidth = sidebarWidth;
+    const handle = event.currentTarget;
+    try { handle.setPointerCapture(event.pointerId); } catch { /* 忽略不支持的指针捕获 */ }
+    setResizingSidebar(true);
+    const onMove = (move: PointerEvent) => {
+      setSidebarWidth(clampSidebarWidth(startWidth + (move.clientX - startX)));
+    };
+    const finish = () => {
+      window.removeEventListener('pointermove', onMove);
+      window.removeEventListener('pointerup', finish);
+      window.removeEventListener('pointercancel', finish);
+      resizeCleanup.current = null;
+      setResizingSidebar(false);
+    };
+    resizeCleanup.current = finish;
+    window.addEventListener('pointermove', onMove);
+    window.addEventListener('pointerup', finish);
+    window.addEventListener('pointercancel', finish);
+  }
+  function scrollToBottom() {
+    following.current = true;
+    setShowScrollBottom(false);
+    chat.current?.scrollTo({ top: chat.current.scrollHeight, behavior: 'smooth' });
+  }
+  function moveQuiz(messageId: string, offset: number, quizEl?: Element | null) {
     updateMessage(messageId, message => {
       const boards = quizBoards(message);
       const index = Math.min(boards.length - 1, Math.max(0, message.activeQuizIndex ?? 0));
       if (offset > 0 && !boards[index]?.revealed) return message;
       return { ...message, activeQuizIndex: Math.max(0, Math.min(boards.length - 1, index + offset)) };
+    });
+    if (!quizEl) return;
+    requestAnimationFrame(() => {
+      const container = chat.current;
+      if (!container || !quizEl.isConnected) return;
+      const box = quizEl.getBoundingClientRect();
+      const area = container.getBoundingClientRect();
+      if (box.top < area.top + 8) {
+        quizEl.scrollIntoView({ block: 'start', behavior: 'smooth' });
+      }
     });
   }
   function nextQuestion() {
@@ -373,95 +462,173 @@ export function App() {
     if (id === conversationId) setConversationId(crypto.randomUUID());
   }
 
-  if(authenticated===false&&entryConfig?.mode!=='internal')return <div className="auth-screen"><section className="auth-card"><img src={LOGO} alt="" className="brand-mark"/><h1>Cramameleon</h1><p>使用破壁计划账号进入学习空间</p>{entryConfig?.oldSiteAccessMode==='beta'&&<p role="status">当前为内测模式，仅开放给获邀账号。</p>}{notice&&<div role="alert" className="notice">{notice}</div>}{entryConfig?.mode==='old-site'?<a className="primary-button entry-link" href={entryConfig.oldSiteEntryUrl}>从破壁计划进入</a>:<p role="status">正在确认进入方式…</p>}<small>学习记录保存在当前浏览器，按账号隔离。</small></section></div>;
-  return <div className={`app ${sidebarOpen ? 'sidebar-open' : ''}`}>
+  if(authenticated===false&&entryConfig?.mode!=='internal')return <div className="auth-screen"><div className="auth-theme-toggle"><ThemeToggle/></div><section className="auth-card"><img src={LOGO} alt="" className="brand-mark"/><h1>Cramameleon</h1><p>使用破壁计划账号进入学习空间</p>{entryConfig?.oldSiteAccessMode==='beta'&&<p role="status">当前为内测模式，仅开放给获邀账号。</p>}{notice&&<div role="alert" className="notice"><span className="notice-text">{notice}</span><button type="button" className="notice-dismiss" aria-label="关闭提示" title="关闭提示" onClick={() => setNotice('')}><IconClose size={14}/></button></div>}{entryConfig?.mode==='old-site'?<a className="primary-button entry-link" href={entryConfig.oldSiteEntryUrl}>从破壁计划进入</a>:<p role="status">正在确认进入方式…</p>}<small>学习记录保存在当前浏览器，按账号隔离。</small></section></div>;
+  return <div
+    className={`app${sidebarOpen ? ' sidebar-open' : ''}${sidebarCollapsed ? ' sidebar-collapsed' : ''}${resizingSidebar ? ' sidebar-resizing' : ''}`}
+    style={{ '--sidebar-w': `${sidebarWidth}px` } as CSSProperties}
+  >
     <aside className="sidebar" aria-label="会话列表">
       <div className="sidebar-header">
         <div className="brand"><img className="brand-mark" src={LOGO} alt=""/><span>Cramameleon</span></div>
-        <button className="icon-button mobile-only" onClick={() => setSidebarOpen(false)} aria-label="关闭侧边栏">×</button>
+        <button type="button" className="icon-button mobile-only" onClick={() => { setSidebarOpen(false); requestAnimationFrame(() => mobileMenuTrigger.current?.focus()); }} aria-label="关闭侧边栏" title="关闭侧边栏"><IconClose size={18}/></button>
       </div>
-      <button className="new-chat" onClick={newConversation} disabled={!authenticated || busy || importing || leaving || !loaded}><span>＋</span>新对话</button>
+      <button type="button" className="new-chat" onClick={newConversation} disabled={!authenticated || busy || importing || leaving || !loaded}><IconPlus size={16}/><span>新对话</span></button>
       <input className="search" placeholder="搜索对话" value={authenticated && loaded ? query : ''} disabled={!authenticated} onChange={event => setQuery(event.target.value)} aria-label="搜索对话"/>
       <div className="sidebar-label">对话</div>
       <nav className="conversation-list">
         {authenticated && !visibleConversations.length && <div className="list-empty">{query ? '没有匹配的对话' : '还没有对话'}</div>}
-        {visibleConversations.map(item => <div key={item.id} className={`conversation-item ${item.id === conversationId ? 'active' : ''}`}>
-          <button className="conversation-main" disabled={leaving || !loaded || ((busy || importing) && item.id !== conversationId)} onClick={() => openConversation(item.id)}>
-            <span className="conversation-title">{item.running && <span className="running-dot"/>}{item.title}</span>
-            <span className="conversation-meta">{relativeTime(item.updatedAt)} · {item.count} 条</span>
-          </button>
-          <button className="conversation-delete" disabled={leaving || !loaded} onClick={() => deleteConversation(item.id)} aria-label={`删除对话 ${item.title}`} title="删除">×</button>
-        </div>)}
+        {visibleConversations.map(item => {
+          const switchLocked = (busy || importing) && item.id !== conversationId;
+          return <div key={item.id} className={`conversation-item ${item.id === conversationId ? 'active' : ''}`}>
+            <button
+              type="button"
+              className="conversation-main"
+              disabled={leaving || !loaded || switchLocked}
+              title={switchLocked ? `${item.title}（当前正在生成或导入，完成后可切换）` : item.title}
+              onClick={() => openConversation(item.id)}
+            >
+              <span className="conversation-title">{item.running && <span className="running-dot"/>}{item.title}</span>
+              <span className="conversation-meta">{relativeTime(item.updatedAt)} · {item.count} 条</span>
+            </button>
+            <button type="button" className="conversation-delete" disabled={leaving || !loaded} onClick={() => deleteConversation(item.id)} aria-label={`删除对话 ${item.title}`} title="删除"><IconClose size={14}/></button>
+          </div>;
+        })}
       </nav>
       <div className="sidebar-footer">
-        <span className={`status-dot ${health?.status === 'ok' ? 'online' : 'offline'}`}/>
-        <span>{health?.status === 'ok' ? '服务在线' : '后端待检查'}</span>
+        <div className="sidebar-footer-row">
+          <div className="sidebar-status">
+            <span className={`status-dot ${health?.status === 'ok' ? 'online' : 'offline'}`}/>
+            <span>{health?.status === 'ok' ? '服务在线' : '后端待检查'}</span>
+          </div>
+          {authenticated && appSession?.mode !== 'guest' && <button type="button" className="sidebar-logout" disabled={busy || importing || leaving} onClick={() => void logout()}>退出</button>}
+        </div>
         {authenticated && <small role="status" aria-label="本机存储状态">{storageFailed ? '本机记录需要处理' : storageStatus}</small>}
-        {authenticated && appSession?.mode !== 'guest' && <button className="icon-button" disabled={busy || importing || leaving} onClick={() => void logout()}>退出</button>}
       </div>
+      <div
+        className="sidebar-resizer"
+        role="separator"
+        aria-orientation="vertical"
+        aria-label="调整侧边栏宽度"
+        aria-valuenow={sidebarWidth}
+        aria-valuemin={SIDEBAR_MIN}
+        aria-valuemax={SIDEBAR_MAX}
+        tabIndex={sidebarCollapsed ? -1 : 0}
+        title="拖动调整宽度，双击恢复默认"
+        onPointerDown={startSidebarResize}
+        onDoubleClick={() => setSidebarWidth(SIDEBAR_DEFAULT)}
+        onKeyDown={event => {
+          if (event.key === 'ArrowLeft') { event.preventDefault(); setSidebarWidth(w => clampSidebarWidth(w - 16)); }
+          else if (event.key === 'ArrowRight') { event.preventDefault(); setSidebarWidth(w => clampSidebarWidth(w + 16)); }
+          else if (event.key === 'Home' || event.key === '0') { event.preventDefault(); setSidebarWidth(SIDEBAR_DEFAULT); }
+        }}
+      />
     </aside>
     <div className="sidebar-scrim" onClick={() => setSidebarOpen(false)}/>
 
     <main className="main">
       <header className="topbar">
-        <button className="icon-button mobile-only" onClick={() => setSidebarOpen(true)} aria-label="打开侧边栏">☰</button>
-        <div className="topbar-title"><strong>{currentTitle}</strong></div>
+        <button ref={mobileMenuTrigger} type="button" className="icon-button mobile-only" onClick={() => setSidebarOpen(true)} aria-label="打开侧边栏" title="打开侧边栏"><IconMenu size={18}/></button>
+        <button
+          type="button"
+          className="icon-button desktop-only"
+          onClick={() => setSidebarCollapsed(collapsed => !collapsed)}
+          aria-label={sidebarCollapsed ? '展开侧边栏' : '收起侧边栏'}
+          aria-expanded={!sidebarCollapsed}
+          title={sidebarCollapsed ? '展开侧边栏' : '收起侧边栏'}
+        >
+          <IconSidebar size={17}/>
+        </button>
+        <div className="topbar-title"><strong title={currentTitle}>{currentTitle}</strong></div>
         <ThemeToggle/>
       </header>
 
-      {authenticated && (states[conversationId]?.course || states[conversationId]?.chapter || states[conversationId]?.progress) && <div className="learning-progress" aria-label="学习位置"><strong>{[states[conversationId]?.course, states[conversationId]?.chapter].filter(Boolean).join(' · ')}</strong><span>{states[conversationId]?.progress}</span></div>}
-      <section ref={chat} className="chat" aria-label="聊天记录" aria-live="polite" onScroll={event => { const el = event.currentTarget; following.current = el.scrollHeight - el.scrollTop - el.clientHeight < 48; }}>
-        <div className="chat-inner">
-          {!current.length && <div className="empty">
-            <div className="empty-icon">✳</div>
-            <h2>今天想学点什么？</h2>
-            <p>提问、理解概念、系统复习或者做题，都可以直接说。</p>
-          </div>}
-          {current.map((message, index) => {
-            const boards = quizBoards(message);
-            const activeQuizIndex = Math.min(boards.length - 1, Math.max(0, message.activeQuizIndex ?? 0));
-            const sources = [...new Map([...(message.sources ?? []), ...boards.flatMap(({ quiz }) => quiz.sources)].map(item => [JSON.stringify([item.documentId, item.chunkId]), item])).values()];
-            return message.role === 'user'
-            ? <article key={message.id} className="msg user"><div className={`user-message${editing?.id === message.id ? ' editing' : ''}`}>
-              {editing?.id === message.id
-                ? <MessageEditor text={message.text} disabled={busy || importing || leaving || !loaded || !appSession?.modelReady} onCancel={cancelEdit} onSend={text => void run(text, undefined, undefined, message)}/>
-                : <div className="bubble">{message.text}</div>}
-              <MessageTools text={message.text} createdAt={message.createdAt} editDisabled={!canRun} onEdit={() => setEditing({ id: message.id, trigger: document.activeElement instanceof HTMLElement ? document.activeElement : null })} onCopyError={() => setNotice('浏览器未允许复制，请手动选择文字。')}/>
-            </div></article>
-            : <article key={message.id} className="msg assistant">
-              <div className="msg-head"><img className="brand-mark small" src={LOGO} alt=""/>{message.status && message.status !== 'completed' && <span className={`run-status ${displayStatus(message)}`}>{statusText[displayStatus(message)!]}</span>}</div>
-              {!!message.logs?.length && <details className="tool-block">
-                <summary><span className="tool-icon">⚙</span><span>工具调用</span><span className="tool-count">{message.modelRequests ?? 0} 次模型请求 · {message.toolCalls ?? 0} 次工具调用</span></summary>
-                <ol>{message.logs.map((log, logIndex) => <li key={logIndex}>{log}</li>)}</ol>
-              </details>}
-              {message.text ? <Markdown className="msg-text" text={message.role === 'assistant' ? stripQuizRecords(message.text) : message.text} streaming={message.status === 'running'}/> : message.status === 'running' && <div className="thinking"><span/><span/><span/></div>}
-              {message.error && <div role="alert" className="error-card">{message.error}</div>}
-              {boards.slice(activeQuizIndex, activeQuizIndex + 1).map(({ quiz, selectedOption, revealed }) => <div key={quiz.id} className="quiz">
-                <div className="quiz-top"><span>第 {activeQuizIndex + 1}/{boards.length} 道题</span><span>{quiz.origin === 'generated' ? '自编' : quiz.origin === 'adapted' ? '改编' : '真题'} · 单选题</span></div>
-                <h3><Markdown inline text={quiz.question}/></h3>
-                <div className="quiz-options">{quiz.options.map(option => <button key={option.id} disabled={!!revealed || leaving} className={`quiz-option ${revealed ? option.id === quiz.correctOptionId ? 'correct' : option.id === selectedOption ? 'incorrect' : '' : ''}`} onClick={() => revealQuiz(message.id, quiz.id, option.id)}><span className="option-key">{option.id}</span><Markdown inline text={option.text}/>{revealed && option.id === quiz.correctOptionId && <b>✓</b>}</button>)}</div>
-                {revealed
-                  ? <div className="quiz-feedback"><strong className={!selectedOption ? undefined : selectedOption === quiz.correctOptionId ? 'ok' : 'bad'}>{!selectedOption ? `正确答案：${quiz.correctOptionId}` : selectedOption === quiz.correctOptionId ? '回答正确' : `回答错误，正确答案：${quiz.correctOptionId}`}</strong>{quiz.options.map(option => <p key={option.id}><b>{option.id}.</b> <Markdown inline text={option.explanation}/></p>)}</div>
-                  : <small className="quiz-hint">选择一个选项后显示答案与解析。<button disabled={leaving} onClick={() => revealQuiz(message.id, quiz.id)}>看答案</button></small>}
-                <div className="msg-actions">
-                  {activeQuizIndex > 0 && <button disabled={leaving} onClick={() => moveQuiz(message.id, -1)}>上一道</button>}
-                  {revealed && activeQuizIndex < boards.length - 1 && <button disabled={leaving} onClick={() => moveQuiz(message.id, 1)}>下一道</button>}
-                </div>
-              </div>)}
-              {!!sources.length && <div className="sources">{sources.map(item => <button key={JSON.stringify([item.documentId, item.chunkId])} onClick={() => setSource(item)}>▧ {item.title}</button>)}</div>}
-              {message.status !== 'running' && <div className="msg-actions">
-                <MessageTools text={stripQuizRecords(message.text)} createdAt={message.createdAt} onCopyError={() => setNotice('浏览器未允许复制，请手动选择文字。')}/>
-                {index === current.length - 1 && nextQuestionAvailable && <button disabled={!canRun} onClick={nextQuestion}>下一题</button>}
-                {index === current.length - 1 && !boards.length && message.status === 'completed' && states[conversationId]?.phase === 'learning' && <button disabled={!canRun} onClick={() => void run('请继续讲。', undefined, { type: 'continue' })}>继续学习</button>}
-                {index === current.length - 1 && ['cancelled', 'failed', 'interrupted', 'limited'].includes(message.status ?? '') && <button disabled={!canRun} onClick={() => retry(message)}>重试</button>}
-              </div>}
-            </article>;
-          })}
-        </div>
-      </section>
+      {authenticated && (states[conversationId]?.course || states[conversationId]?.chapter || states[conversationId]?.progress) && <div className="learning-progress" aria-label="学习位置"><div className="learning-progress-inner">{(states[conversationId]?.course || states[conversationId]?.chapter) && <strong className="learning-progress-head"><IconBook size={14}/>{[states[conversationId]?.course, states[conversationId]?.chapter].filter(Boolean).join(' · ')}</strong>}{states[conversationId]?.progress && <span>{states[conversationId]?.progress}</span>}</div></div>}
+      <div className="chat-stage">
+        <section
+          ref={chat}
+          className="chat"
+          aria-label="聊天记录"
+          aria-live="polite"
+          onScroll={event => {
+            const el = event.currentTarget;
+            const distance = el.scrollHeight - el.scrollTop - el.clientHeight;
+            following.current = distance < 48;
+            const away = distance > 120;
+            setShowScrollBottom(previous => previous === away ? previous : away);
+          }}
+        >
+          <div className={`chat-inner${!current.length ? ' is-empty' : ''}`}>
+            {!current.length && <div className="empty">
+              <div className="empty-icon"><img src={LOGO} alt=""/></div>
+              <h2>今天想学点什么？</h2>
+              <p>提问、理解概念、系统复习或者做题，都可以直接说。</p>
+            </div>}
+            {current.map((message, index) => {
+              const boards = quizBoards(message);
+              const activeQuizIndex = Math.min(boards.length - 1, Math.max(0, message.activeQuizIndex ?? 0));
+              const sources = [...new Map([...(message.sources ?? []), ...boards.flatMap(({ quiz }) => quiz.sources)].map(item => [JSON.stringify([item.documentId, item.chunkId]), item])).values()];
+              return message.role === 'user'
+              ? <article key={message.id} className="msg user"><div className={`user-message${editing?.id === message.id ? ' editing' : ''}`}>
+                {editing?.id === message.id
+                  ? <MessageEditor text={message.text} disabled={busy || importing || leaving || !loaded || !appSession?.modelReady} onCancel={cancelEdit} onSend={text => void run(text, undefined, undefined, message)}/>
+                  : <div className="bubble">{message.text}</div>}
+                <MessageTools text={message.text} createdAt={message.createdAt} editDisabled={!canRun} onEdit={() => setEditing({ id: message.id, trigger: document.activeElement instanceof HTMLElement ? document.activeElement : null })} onCopyError={() => setNotice('浏览器未允许复制，请手动选择文字。')}/>
+              </div></article>
+              : <article key={message.id} className="msg assistant">
+                <div className="msg-head"><img className="brand-mark small" src={LOGO} alt=""/>{message.status && message.status !== 'completed' && <span className={`run-status ${displayStatus(message)}`}>{statusText[displayStatus(message)!]}</span>}</div>
+                {!!message.logs?.length && <details className="tool-block">
+                  <summary><span className="tool-icon"><IconTool size={13}/></span><span>工具调用</span><span className="tool-count">{message.modelRequests ?? 0} 次模型请求 · {message.toolCalls ?? 0} 次工具调用</span><span className="tool-chevron"><IconChevronRight size={13}/></span></summary>
+                  <ol>{message.logs.map((log, logIndex) => <li key={logIndex}>{log}</li>)}</ol>
+                </details>}
+                {message.text ? <Markdown className="msg-text" text={message.role === 'assistant' ? stripQuizRecords(message.text) : message.text} streaming={message.status === 'running'}/> : message.status === 'running' && <div className="thinking"><span/><span/><span/></div>}
+                {message.error && <div role="alert" className="error-card">{message.error}</div>}
+                {boards.slice(activeQuizIndex, activeQuizIndex + 1).map(({ quiz, selectedOption, revealed }) => {
+                  const hasPrev = activeQuizIndex > 0;
+                  const hasNext = Boolean(revealed && activeQuizIndex < boards.length - 1);
+                  return <div key={quiz.id} className="quiz">
+                    <div className="quiz-top"><span>第 {activeQuizIndex + 1}/{boards.length} 道题</span><span>{quiz.origin === 'generated' ? '自编' : quiz.origin === 'adapted' ? '改编' : '真题'} · 单选题</span></div>
+                    <h3><Markdown inline text={quiz.question}/></h3>
+                    <div className="quiz-options">{quiz.options.map(option => {
+                      const isCorrect = option.id === quiz.correctOptionId;
+                      const isPicked = option.id === selectedOption;
+                      return <button
+                        key={option.id}
+                        type="button"
+                        disabled={!!revealed || leaving}
+                        className={`quiz-option${revealed ? (isCorrect ? ' correct' : isPicked ? ' incorrect' : '') : ''}${revealed && isPicked ? ' selected' : ''}`}
+                        onClick={() => revealQuiz(message.id, quiz.id, option.id)}
+                      >
+                        <span className="option-key">{option.id}</span>
+                        <Markdown inline text={option.text}/>
+                        {revealed && isCorrect && <span className="option-status ok" aria-hidden="true">{isPicked && <span className="option-picked-tag">已选</span>}<IconCheck size={15}/></span>}
+                        {revealed && isPicked && !isCorrect && <span className="option-status bad" aria-hidden="true"><span className="option-picked-tag">已选</span><IconClose size={14}/></span>}
+                      </button>;
+                    })}</div>
+                    {revealed
+                      ? <div className="quiz-feedback"><strong className={!selectedOption ? undefined : selectedOption === quiz.correctOptionId ? 'ok' : 'bad'}>{!selectedOption ? `正确答案：${quiz.correctOptionId}` : selectedOption === quiz.correctOptionId ? '回答正确' : `回答错误，正确答案：${quiz.correctOptionId}`}</strong>{quiz.options.map(option => <p key={option.id}><b>{option.id}.</b> <Markdown inline text={option.explanation}/></p>)}</div>
+                      : <div className="quiz-hint"><span>选择一个选项后显示答案与解析。</span><button type="button" className="quiz-reveal-btn" disabled={leaving} onClick={() => revealQuiz(message.id, quiz.id)}>看答案</button></div>}
+                    {(hasPrev || hasNext) && <div className="quiz-nav">
+                      {hasPrev && <button type="button" className="action-btn" disabled={leaving} onClick={event => moveQuiz(message.id, -1, event.currentTarget.closest('.quiz'))}>上一道</button>}
+                      {hasNext && <button type="button" className="action-btn action-primary" disabled={leaving} onClick={event => moveQuiz(message.id, 1, event.currentTarget.closest('.quiz'))}>下一道</button>}
+                    </div>}
+                  </div>;
+                })}
+                {!!sources.length && <div className="sources">{sources.map(item => <button type="button" key={JSON.stringify([item.documentId, item.chunkId])} aria-label={`▧ ${item.title}`} onClick={() => setSource(item)}><IconSource size={13}/><span>{item.title}</span></button>)}</div>}
+                {message.status !== 'running' && <div className="msg-actions">
+                  {index === current.length - 1 && nextQuestionAvailable && <button type="button" className="action-btn action-primary" disabled={!canRun} onClick={nextQuestion}>下一题</button>}
+                  {index === current.length - 1 && !boards.length && message.status === 'completed' && states[conversationId]?.phase === 'learning' && <button type="button" className="action-btn action-primary" disabled={!canRun} onClick={() => void run('请继续讲。', undefined, { type: 'continue' })}>继续学习</button>}
+                  {index === current.length - 1 && ['cancelled', 'failed', 'interrupted', 'limited'].includes(message.status ?? '') && <button type="button" className="action-btn" disabled={!canRun} onClick={() => retry(message)}>重试</button>}
+                  <MessageTools text={stripQuizRecords(message.text)} createdAt={message.createdAt} onCopyError={() => setNotice('浏览器未允许复制，请手动选择文字。')}/>
+                </div>}
+              </article>;
+            })}
+          </div>
+        </section>
+        {showScrollBottom && current.length > 0 && <button type="button" className="scroll-bottom-btn" aria-label="回到底部" title="回到底部" onClick={scrollToBottom}><IconArrowDown size={14}/><span>回到底部</span></button>}
+      </div>
 
       <footer className="composer-wrap">
-        {notice && <div role="alert" className="notice">{notice}</div>}
+        {notice && <div role="alert" className="notice"><span className="notice-text">{notice}</span><button type="button" className="notice-dismiss" aria-label="关闭提示" title="关闭提示" onClick={() => setNotice('')}><IconClose size={14}/></button></div>}
         {authenticated === null && (notice
           ? <button className="primary-button" type="button" onClick={() => { setNotice(''); void refreshSession(true); }}>重新连接</button>
           : <div role="status" className="composer-hint">正在连接学习空间…</div>)}
@@ -470,9 +637,9 @@ export function App() {
           <button className="primary-button" type="submit" disabled={authBusy || !accessToken}>{authBusy ? '授权中…' : '进入学习空间'}</button>
         </form>}
         {authenticated && <>
-        {storageFailed && <div role="alert" className="notice">{storageStatus}<button onClick={retryStorage}>{readFailed ? '重试读取' : '重试保存'}</button></div>}
-        {!appSession?.modelReady && <div role="alert" className="notice">模型尚未配置，请联系维护者配置模型，然后点击“重新检查模型状态”；就绪后可重试原问题。此检查不会调用模型。<button type="button" disabled={checkingReadiness || busy} onClick={() => void recheckReadiness()}>{checkingReadiness ? '正在检查模型状态…' : '重新检查模型状态'}</button></div>}
-        {exitRisk && storageFailed && <div role="alert" className="notice">保存失败。仍然退出可能丢失未保存的修改；退出前会尽量保留当前用户的本机恢复副本。可重试保存，或自行选择仍然退出。<button disabled={busy || importing || leaving} onClick={() => void logout(true)}>仍然退出（可能丢失修改）</button><button disabled={leaving} onClick={() => setExitRisk(false)}>继续编辑</button></div>}
+        {storageFailed && <div role="alert" className="notice"><span className="notice-text">{storageStatus}</span><span className="notice-actions"><button type="button" onClick={retryStorage}>{readFailed ? '重试读取' : '重试保存'}</button></span></div>}
+        {!appSession?.modelReady && <div role="alert" className="notice"><span className="notice-text">模型尚未配置，请联系维护者配置模型，然后点击“重新检查模型状态”；就绪后可重试原问题。此检查不会调用模型。</span><span className="notice-actions"><button type="button" disabled={checkingReadiness || busy} onClick={() => void recheckReadiness()}>{checkingReadiness ? '正在检查模型状态…' : '重新检查模型状态'}</button></span></div>}
+        {exitRisk && storageFailed && <div role="alert" className="notice"><span className="notice-text">保存失败。仍然退出可能丢失未保存的修改；退出前会尽量保留当前用户的本机恢复副本。可重试保存，或自行选择仍然退出。</span><span className="notice-actions"><button type="button" disabled={busy || importing || leaving} onClick={() => void logout(true)}>仍然退出（可能丢失修改）</button><button type="button" disabled={leaving} onClick={() => setExitRisk(false)}>继续编辑</button></span></div>}
         <MaterialComposer
           session={loaded?appSession:null}
           key={`${appSession?.user.id}:${conversationId}`}
@@ -484,7 +651,7 @@ export function App() {
           onSubmit={() => void run(input)}
           actions={<>
             <span className="composer-hint">Enter 发送 · Shift+Enter 换行</span>
-            {busy ? <button className="stop-button" type="button" onClick={stop} aria-label="停止">■</button> : <button className="send-button" type="submit" disabled={!input.trim() || !canRun} aria-label="发送消息">↑</button>}
+            {busy ? <button className="stop-button" type="button" onClick={stop} aria-label="停止" title="停止"><IconStop size={13}/></button> : <button className="send-button" type="submit" disabled={!input.trim() || !canRun} aria-label="发送消息" title="发送消息"><IconSend size={16}/></button>}
           </>}
         >
           <label className="sr-only" htmlFor="message-input">输入消息</label>

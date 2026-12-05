@@ -1,12 +1,12 @@
 # Issue #10 设备与键盘验收
 
-> 历史验收记录：本文仅反映当时的实现、命令与验证结果，不代表当前功能或部署状态。现行说明见 [项目 README](../README.md) 和 [文档目录](README.md)。
+> 历史验收记录：本文仅反映当时的实现、命令与验证结果，不代表当前功能或部署状态。现行说明见 [项目 README](../../README.md) 和 [文档目录](../README.md)。
 
 对应 [Issue #10](https://github.com/dormitory604/cramameleon/issues/10)（规格 #4 用户故事 14、30–32）。范围限于 A 负责的界面布局、滚动、焦点和触达；未改动 Agent、公共契约或服务端，未调用付费模型。
 
 ## 验证方式
 
-[device-keyboard.spec.ts](../tests/e2e/device-keyboard.spec.ts) 驱动真实页面 → 真实 PiAgentAdapter → 可控模型流（只替换 `/api/model` 的 HTTP 流，按需逐段推送文字、工具调用和终态）；资料文件经真实 Worker 解析，记录存于真实 IndexedDB。两组设备配置：
+[device-keyboard.spec.ts](../../tests/e2e/device-keyboard.spec.ts) 驱动真实页面 → 真实 PiAgentAdapter → 可控模型流（只替换 `/api/model` 的 HTTP 流，按需逐段推送文字、工具调用和终态）；资料文件经真实 Worker 解析，记录存于真实 IndexedDB。两组设备配置：
 
 - 电脑：1280×800。
 - 手机／触摸：375×667，`isMobile`、`hasTouch`，全部操作用 `tap()`。
@@ -33,7 +33,7 @@
 
 修复前已满足、本次补充回归的行为：来源弹窗的初始焦点、焦点约束、Escape 关闭和焦点恢复；块级公式和代码块在自身区域横向滚动；主要按钮使用浏览器默认焦点环。
 
-实现见 [App](../src/ui/App.tsx) 和 [styles.css](../src/ui/styles.css)。
+实现见 [App](../../src/ui/App.tsx) 和 [styles.css](../../src/ui/styles.css)。
 
 ## 当前验证
 

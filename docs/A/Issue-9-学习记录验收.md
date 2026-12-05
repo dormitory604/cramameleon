@@ -1,6 +1,6 @@
 # Issue #9 学习记录验收
 
-> 历史验收记录：本文仅反映当时的实现、命令与验证结果，不代表当前功能或部署状态。现行说明见 [项目 README](../README.md) 和 [文档目录](README.md)。
+> 历史验收记录：本文仅反映当时的实现、命令与验证结果，不代表当前功能或部署状态。现行说明见 [项目 README](../../README.md) 和 [文档目录](../README.md)。
 
 对应 [Issue #9](https://github.com/dormitory604/cramameleon/issues/9)，范围为 A 负责的本机学习记录与界面，复用真实 PiAgentAdapter、Worker 和浏览器 IndexedDB。未改动 Agent、公共契约或服务端；未调用付费模型。
 
@@ -16,7 +16,7 @@
 - v2 旧消息缺少学习会话 ID 时，在存储读取/恢复边界补为 `legacy`；重试会保留此前已完成问答，当前问题只发送一次，兼容缺少资料字段的旧记录。
 - 存储阶段使用小型类型联合统一映射中文提示，读取失败、写入失败、恢复未保存等操作入口由阶段决定；不再用显示句子判断失败。浏览器测试的四处原生事务保活逻辑统一为共享控制对象，各测试继续明确控制释放/中止时机。
 
-实现见 [useLocalRecords](../src/session/useLocalRecords.ts)、[appStore](../src/session/appStore.ts)、[App](../src/ui/App.tsx) 和 [Materials](../src/ui/Materials.tsx)。
+实现见 [useLocalRecords](../../src/session/useLocalRecords.ts)、[appStore](../../src/session/appStore.ts)、[App](../../src/ui/App.tsx) 和 [Materials](../../src/ui/Materials.tsx)。
 
 ## 当前验证
 
@@ -27,7 +27,7 @@
 | 完整 Playwright 开发套件 | 22/22 通过，22.1 秒 |
 | 完整 Playwright 生产产物套件 | 22/22 通过，19.6 秒 |
 
-浏览器验证为实际 UI → PiAgentAdapter → 可控模型响应；文件由真实 Worker 处理，存储为原生 IndexedDB。只在模型、HTTP 和存储边界控制错误/延迟，成功读写仍用真实事务。[records.spec.ts](../tests/e2e/records.spec.ts) 共 17 个场景，包含原有 14 项以及本次新增的持续回写失败恢复、明确选择退出与用户隔离、受控页面生命周期中断三项回归；原有 [聊天](../tests/e2e/chat.spec.ts) 与 [资料](../tests/e2e/materials.spec.ts) 5 项全部通过。[模块回归](../tests/session.test.ts) 验证公共 saveData/loadData 边界。
+浏览器验证为实际 UI → PiAgentAdapter → 可控模型响应；文件由真实 Worker 处理，存储为原生 IndexedDB。只在模型、HTTP 和存储边界控制错误/延迟，成功读写仍用真实事务。[records.spec.ts](../../tests/e2e/records.spec.ts) 共 17 个场景，包含原有 14 项以及本次新增的持续回写失败恢复、明确选择退出与用户隔离、受控页面生命周期中断三项回归；原有 [聊天](../../tests/e2e/chat.spec.ts) 与 [资料](../../tests/e2e/materials.spec.ts) 5 项全部通过。[模块回归](../../tests/session.test.ts) 验证公共 saveData/loadData 边界。
 
 生命周期验证在真实 Chromium 页面派发 `PageTransitionEvent('pagehide'/'pageshow', { persisted: true })`，是确定性的受控生命周期边界测试，**不是实际导航返回的 BFCache 命中证明**。测试在模型传输边界延迟取消效果，分别释放旧成功响应（文字、学习状态工具调用、终态）和错误响应，验证中断状态保留、重试可用及新轮忙碌状态不被旧轮清除；最后刷新确认重试结果持久化。
 

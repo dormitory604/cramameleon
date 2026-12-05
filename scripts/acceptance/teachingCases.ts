@@ -1,4 +1,4 @@
-// The 12 teaching acceptance cases, ids identical to docs/evidence/teaching-acceptance-2026-11-04.json.
+// The 12 teaching acceptance cases, ids identical to docs/B/evidence/teaching-acceptance-2026-11-04.json.
 // Synthetic course content only. Checks follow the 2026-11-04 script plus `contentChecks` for errors
 // found in its outputs under the current content-quality standard (ticket #12).
 import assert from 'node:assert/strict';
