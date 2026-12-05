@@ -7,6 +7,7 @@ import { remoteEvidence } from '../tools/remoteEvidence.ts';
 import { teachingTools } from '../tools/teaching.ts';
 import { baseTeachingPrompt } from '../tools/skills.ts';
 import { ContextSources } from '../tools/contextSources.ts';
+import { webSearchRestricted, webSearchTool } from '../tools/webSearch.ts';
 import { createModelStream, emptyUsage } from './modelStream.ts';
 import { actionText } from './context.ts';
 import { turnLearning } from './learning.ts';
@@ -21,9 +22,10 @@ export class PiAgentAdapter implements AgentRunner {
   let settled=false,closed=false,limited=false,stateTouched=false;
   let failed:AppError|undefined;
   let quizNeedsRepair=false,batchCompleted=false;
-  let toolCalls=0,quizSubmissions=0,quizzes=0,requests=0;
+  let toolCalls=0,webSearchCalls=0,quizSubmissions=0,quizzes=0,requests=0;
   let retries=0,text='',modelStartText='';
   const learning=turnLearning(input);
+  const canSearchWeb=this.config.webSearchReady===true&&this.config.mode!=='guest'&&!webSearchRestricted(learning.text);
   const state=learning.state;
   const sources=new ContextSources(input.documents);
   const remote = this.config.mode === 'old-site' && this.config.oldSite?.status === 'ready' ? remoteEvidence(this.config.user.id,input.turnId,input.documents,sources,this.fetcher) : undefined;
@@ -47,11 +49,13 @@ export class PiAgentAdapter implements AgentRunner {
   const quizClosed=()=>quizSubmissions>=2||quizSubmissions===1&&!quizNeedsRepair;
   const tools=[quiz,
    ...teachingTools({sessionId:input.sessionId,text:learning.text,state,sources,remote,remoteIds,onSources:publishSources,onState:()=>{stateTouched=true;}}),...(remote?.tools??[])];
+  if(canSearchWeb)tools.push(webSearchTool(this.config.user.id,input.turnId,sources,this.fetcher));
   const policy=()=>{
    const disabled:string[]=[];
    let instruction=`最新用户要求优先。本轮已展示 ${quizzes} 道题，剩余 ${Math.max(0,this.config.limits.maxToolCalls-toolCalls)} 次工具调用。`;
    if(!input.documents.length) disabled.push('search_context','read_context');
-   if(!input.documents.length&&!remote)disabled.push('cite_sources');
+   if(!input.documents.length&&!remote&&!sources.hasReadSources)disabled.push('cite_sources');
+   if(!canSearchWeb||webSearchCalls>=2||toolCalls>=this.config.limits.maxToolCalls-1)disabled.push('web_search');
    if(learning.quizPolicy==='avoid'){disabled.push('present_quiz');instruction+='用户要求不出题，只禁止题板；明确要求教学时仍必须读取对应 Skill 并记录学习位置。';}
    if(quizClosed()){
     disabled.push('present_quiz');
@@ -70,12 +74,16 @@ export class PiAgentAdapter implements AgentRunner {
    prepareRequest:()=>{if(++requests>this.config.limits.maxToolCalls+1){limited=true;agent.abort();}},
    beforeToolCall:async({toolCall})=>{
     if(input.signal.aborted||limited||toolCalls>this.config.limits.maxToolCalls) return {block:true,reason:'本轮已停止或达到工具上限',terminate:true};
+    if(toolCall.name==='web_search'){
+     if(!canSearchWeb||webSearchCalls>=2||toolCalls>=this.config.limits.maxToolCalls) return {block:true,reason:'本轮无法继续网页搜索，请使用已获得的资料，并为引用保留工具次数。'};
+     webSearchCalls++;
+    }
     if(toolCall.name==='present_quiz'&&(learning.quizPolicy==='avoid'||quizClosed())) return {block:true,reason:'本轮不能再出题，请用普通文字回答。'};
     return undefined;
    },
    finishTurn:()=>limited||input.signal.aborted||batchCompleted?{action:'end'}:undefined
   });
-  const labels:Record<string,string>={read_skill:'读取教学方法',update_learning_state:'记录学习位置',search_context:'查找已选资料',read_context:'阅读已选资料',search_old_site:'搜索破壁计划资料',read_old_site:'读取破壁计划资料',cite_sources:'核对引用',present_quiz:'准备练习题'};
+  const labels:Record<string,string>={read_skill:'读取教学方法',update_learning_state:'记录学习位置',search_context:'查找已选资料',read_context:'阅读已选资料',search_old_site:'搜索破壁计划资料',read_old_site:'读取破壁计划资料',web_search:'搜索网页',cite_sources:'核对引用',present_quiz:'准备练习题'};
   const unsubscribe=agent.subscribe(event=>{
    if(input.signal.aborted||limited)return;
    if(event.type==='message_start'&&event.message.role==='assistant')modelStartText=text;

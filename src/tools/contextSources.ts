@@ -10,6 +10,10 @@ export class ContextSources {
  rememberRemote(source: Source) {
   if (validSource(source) && source.text === '' && source.url) this.remember(source);
  }
+ rememberWeb(source: Source) {
+  if (source.web && source.text.trim() && validSource(source)) this.remember(source);
+ }
+ get hasReadSources() { return this.read.size > 0; }
  get budgetExhausted() { return this.remaining <= 0; }
  private remember(source: Source) {
   const previous=this.read.get(key(source));

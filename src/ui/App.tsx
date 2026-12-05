@@ -56,7 +56,7 @@ function scopedMessages(messages: ChatMessage[], conversationId: string, selecte
   // Older records have no turn scope. Treat their known citations as one scope,
   // including uncited follow-ups that may paraphrase those same materials.
   const legacyScope = [...new Set(current.filter(message => message.selectedMaterialIds === undefined)
-    .flatMap(message => [...message.sources ?? [], ...quizBoards(message).flatMap(({ quiz }) => quiz.sources)].map(source => source.documentId)))];
+    .flatMap(message => [...message.sources ?? [], ...quizBoards(message).flatMap(({ quiz }) => quiz.sources)].filter(source => !source.web).map(source => source.documentId)))];
   const compatible = (message: ChatMessage) => {
     const scope = message.selectedMaterialIds ?? legacyScope;
     // A turn stays usable while every material it saw is still selected; adding

@@ -88,6 +88,8 @@ npm run dev
 | APP_ALLOWED_OLD_USER_IDS | 内测名单中的旧站数字用户 ID，逗号分隔；beta 时不能为空，public 时保留供切回使用 |
 | APP_ACCESS_TOKEN、APP_DEVELOPER_ID | 内部模式口令与本机记录对应身份 |
 | DEEPSEEK_API_KEY、DEEPSEEK_MODEL | 服务端模型密钥和唯一允许模型名，模型默认 deepseek-flash |
+| APP_WEB_SEARCH_ENABLED | 网页搜索开关，默认 0。设为 1 后向已登录用户开放 DeepSeek 网页搜索 |
+| APP_WEB_SEARCH_USER_DAILY_LIMIT、APP_WEB_SEARCH_DAILY_LIMIT | 每用户与全站的搜索尝试日上限，默认 30 和 200，按北京时间换日 |
 | APP_DAILY_TOKEN_BUDGET | 全局每日输入、输出 token 合计上限；代码默认 1,000,000，部署模板可覆盖 |
 | APP_MAX_OUTPUT_TOKENS、APP_MAX_INPUT_BYTES | 单次模型输出 token 上限、请求体字节上限，默认 393216（模型最大长度）、64000 |
 

@@ -30,22 +30,24 @@ type config struct {
 	mode                                                        string
 	oldSite                                                     oldSiteConfig
 	dailyBudget                                                 int64
+	webSearch                                                   webSearchConfig
 	maxOutput, maxInput                                         int
 	timeout                                                     time.Duration
 	allowGuest                                                  bool
 }
 type appServer struct {
-	cfg           config
-	store         *store
-	client        *http.Client
-	endpoint      string
-	slots         chan struct{}
-	parseSlots    chan struct{}
-	remoteCache   remoteCache
-	users         sync.Map
-	loginMu       sync.Mutex
-	loginFailures int
-	loginWindow   time.Time
+	cfg            config
+	store          *store
+	client         *http.Client
+	endpoint       string
+	searchEndpoint string
+	slots          chan struct{}
+	parseSlots     chan struct{}
+	remoteCache    remoteCache
+	users          sync.Map
+	loginMu        sync.Mutex
+	loginFailures  int
+	loginWindow    time.Time
 }
 
 func env(key, fallback string) string {
@@ -96,6 +98,9 @@ func loadConfig() (config, error) {
 		return c, e
 	}
 	c.dailyBudget = int64(n)
+	if e := c.webSearch.load(); e != nil {
+		return c, e
+	}
 	c.maxOutput, e = envInt("APP_MAX_OUTPUT_TOKENS", 393216)
 	if e != nil {
 		return c, e
@@ -141,6 +146,7 @@ func (s *appServer) session(c *gin.Context) {
 	}
 	user, name := c.GetString("userID"), c.GetString("userName")
 	response := gin.H{"mode": s.mode(), "user": gin.H{"id": user, "name": name}, "modelReady": s.modelReady(), "model": s.cfg.model, "limits": gin.H{"maxToolCalls": 6, "timeoutSeconds": 120, "maxOutputTokens": s.cfg.maxOutput}, "budget": gin.H{"day": budgetDay(time.Now()), "limit": s.cfg.dailyBudget, "used": n}}
+	response["webSearchReady"] = s.webSearchReady()
 	if s.mode() == "old-site" {
 		response["oldSite"] = gin.H{"status": c.GetString("materialAuthStatus"), "accessMode": s.cfg.oldSite.mode()}
 		if context, ok := c.Get("initialContext"); ok {
@@ -162,7 +168,7 @@ func contentSecurityPolicy(oldSite string) string {
 }
 
 func newServer(cfg config, db *store) (*appServer, *gin.Engine) {
-	s := &appServer{cfg: cfg, store: db, client: &http.Client{Timeout: cfg.timeout, CheckRedirect: func(_ *http.Request, _ []*http.Request) error { return http.ErrUseLastResponse }}, endpoint: "https://api.deepseek.com/chat/completions", slots: make(chan struct{}, 2), parseSlots: make(chan struct{}, 1)}
+	s := &appServer{cfg: cfg, store: db, client: &http.Client{Timeout: cfg.timeout, CheckRedirect: func(_ *http.Request, _ []*http.Request) error { return http.ErrUseLastResponse }}, endpoint: "https://api.deepseek.com/chat/completions", searchEndpoint: "https://api.deepseek.com/v1/tools/search", slots: make(chan struct{}, 2), parseSlots: make(chan struct{}, 1)}
 	gin.SetMode(gin.ReleaseMode)
 	r := gin.New()
 	// Only a reverse proxy on the application host may supply the client address.
@@ -275,6 +281,7 @@ func newServer(cfg config, db *store) (*appServer, *gin.Engine) {
 		c.Status(204)
 	})
 	api.POST("/model", s.model)
+	api.POST("/web-search", s.webSearch)
 	api.GET("/old-site/*path", s.materials)
 	api.POST("/old-site-verify", s.verifyRemoteQuestion)
 	api.POST("/old-site/*path", s.materials)

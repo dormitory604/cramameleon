@@ -16,7 +16,7 @@ import (
 )
 
 var idPattern = regexp.MustCompile(`^[a-zA-Z0-9_.:-]{1,128}$`)
-var allowedTools = map[string]bool{"present_quiz": true, "read_skill": true, "update_learning_state": true, "search_context": true, "read_context": true, "cite_sources": true, "search_old_site": true, "read_old_site": true}
+var allowedTools = map[string]bool{"present_quiz": true, "read_skill": true, "update_learning_state": true, "search_context": true, "read_context": true, "cite_sources": true, "search_old_site": true, "read_old_site": true, "web_search": true}
 
 func validID(s string) bool { return idPattern.MatchString(s) }
 

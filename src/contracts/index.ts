@@ -1,11 +1,11 @@
 export const CONTRACT_VERSION = 'app.v1' as const;
-export type Source = { documentId: string; chunkId: string; title: string; text: string; location: string; page?: number; slide?: number; url?: string };
+export type Source = { documentId: string; chunkId: string; title: string; text: string; location: string; page?: number; slide?: number; url?: string; web?: { searchedAt: string; siteName?: string; publishedAt?: string } };
 export type Quiz = { id: string; question: string; options: { id: string; text: string; explanation: string }[]; correctOptionId: string; origin: 'generated' | 'adapted' | 'past_paper'; sources: Source[] };
 export const MAX_QUIZZES_PER_BATCH = 10;
 export type QuizBoard = { quiz: Quiz; selectedOption?: string; revealed?: boolean };
 export type RunStatus = 'running' | 'completed' | 'cancelled' | 'failed' | 'limited' | 'interrupted' | 'waiting';
 export type SkillName = 'concept' | 'review' | 'exam';
-export const TOOL_NAMES = ['present_quiz', 'read_skill', 'update_learning_state', 'search_context', 'read_context', 'cite_sources', 'search_old_site', 'read_old_site'] as const;
+export const TOOL_NAMES = ['present_quiz', 'read_skill', 'update_learning_state', 'search_context', 'read_context', 'cite_sources', 'search_old_site', 'read_old_site', 'web_search'] as const;
 export type ToolName = typeof TOOL_NAMES[number];
 export const isToolName = (name: unknown): name is ToolName => typeof name === 'string' && (TOOL_NAMES as readonly string[]).includes(name);
 export type LearningState = { preferences: string; progress: string; course?: string; chapter?: string; phase?: 'scope' | 'learning' | 'practice'; skill?: SkillName; skillVersions?: Partial<Record<SkillName, string>>; instructions?: string[]; quizPolicy?: 'allow' | 'avoid' };
@@ -27,7 +27,7 @@ export type ImportResult = { documents: Document[]; warnings: string[] };
 export type AgentAction = { type: 'send'; text: string } | { type: 'retry'; text: string; userMessageId: string } | { type: 'continue' } | { type: 'next_question' };
 export type AgentInput = { sessionId: string; turnId: string; action: AgentAction; history: HistoryMessage[]; documents: Document[]; state: LearningState; signal: AbortSignal };
 export type EntryConfig = { mode: 'internal' | 'old-site'; oldSiteEntryUrl?: string; oldSiteAccessMode?: 'public' | 'beta' };
-export type AppSession = { user: { id: string; name: string }; mode: 'internal' | 'old-site' | 'guest'; oldSite?: { status: 'ready' | 'expired' | 'unavailable'; accessMode?: 'public' | 'beta' }; initialContext?: { materialId?: string; packageId?: string; itemId?: string; importId?: string }; modelReady: boolean; model: string; limits: { maxToolCalls: number; timeoutSeconds: number; maxOutputTokens: number }; budget: { day: string; limit: number; used: number } };
+export type AppSession = { user: { id: string; name: string }; mode: 'internal' | 'old-site' | 'guest'; oldSite?: { status: 'ready' | 'expired' | 'unavailable'; accessMode?: 'public' | 'beta' }; initialContext?: { materialId?: string; packageId?: string; itemId?: string; importId?: string }; modelReady: boolean; webSearchReady?: boolean; model: string; limits: { maxToolCalls: number; timeoutSeconds: number; maxOutputTokens: number }; budget: { day: string; limit: number; used: number } };
 export type ModelUsage = { input: number; output: number; total: number };
 type Envelope = { sessionId: string; turnId: string };
 export type AgentEvent = Envelope & (
@@ -59,7 +59,10 @@ export function validSource(value: unknown): value is Source {
   const s = value as Source;
   return ['documentId', 'chunkId', 'title', 'text', 'location'].every(k => typeof s[k as keyof Source] === 'string') && !!s.documentId && !!s.chunkId
     && (s.page === undefined || Number.isInteger(s.page) && s.page > 0) && (s.slide === undefined || Number.isInteger(s.slide) && s.slide > 0)
-    && (s.url === undefined || typeof s.url === 'string' && /^https?:\/\//.test(s.url));
+    && (s.url === undefined || typeof s.url === 'string' && /^https?:\/\//.test(s.url))
+    && (s.web === undefined || !!s.web && !!s.url && typeof s.web.searchedAt === 'string' && Number.isFinite(Date.parse(s.web.searchedAt))
+      && (s.web.siteName === undefined || typeof s.web.siteName === 'string')
+      && (s.web.publishedAt === undefined || typeof s.web.publishedAt === 'string' && Number.isFinite(Date.parse(s.web.publishedAt))));
 }
 export function validateQuiz(value: unknown): value is Quiz {
   if (!value || typeof value !== 'object') return false;
