@@ -24,12 +24,16 @@ export function applyTheme(choice: ThemeChoice) {
   document.querySelector('meta[name="theme-color"]')?.setAttribute('content', choice === 'dark' ? '#1b1a18' : '#fffbf5');
 }
 
-export function ThemeToggle() {
+export function useTheme() {
   const [choice, setChoice] = useState<ThemeChoice>(readChoice);
   useEffect(() => {
     applyTheme(choice);
     try { localStorage.setItem(KEY, choice); } catch { /* 仅本次生效 */ }
   }, [choice]);
+  return { choice, setChoice };
+}
+
+export function ThemeToggle({ choice, setChoice }: ReturnType<typeof useTheme>) {
   const next = choice === 'light' ? 'dark' : 'light';
   return <button type="button" className="icon-button theme-toggle" onClick={() => setChoice(next)}
     aria-label={`切换为${LABEL[next]}模式`} title={`当前为${LABEL[choice]}模式，点击切换为${LABEL[next]}模式`}>

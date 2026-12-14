@@ -1,3 +1,4 @@
+import { ConversationList } from './ConversationList.tsx';
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import type { CSSProperties, PointerEvent as ReactPointerEvent } from 'react';
 import { quizBoards } from '../contracts/index.ts';
@@ -6,10 +7,10 @@ import { MaterialComposer } from './Materials.tsx';
 import { SourceViewer } from './SourceViewer.tsx';
 import { MessageSources } from './MessageSources.tsx';
 import { Markdown, stripQuizRecords } from './Markdown.tsx';
-import { ThemeToggle } from './Theme.tsx';
+import { ThemeToggle, useTheme } from './Theme.tsx';
 import { MessageTools } from './MessageTools.tsx';
 import { MessageEditor } from './MessageEditor.tsx';
-import { IconArrowDown, IconBook, IconCheck, IconChevronRight, IconClose, IconMenu, IconPlus, IconSend, IconSidebar, IconStop, IconTool } from './Icons.tsx';
+import { IconSettings, IconLogout, IconArrowLeft, IconArrowDown, IconBook, IconCheck, IconChevronRight, IconClose, IconMenu, IconPlus, IconSend, IconSidebar, IconStop, IconTool } from './Icons.tsx';
 import { PiAgentAdapter } from '../agent/PiAgentAdapter.ts';
 import { buildLearningHistory } from '../session/learningContext.ts';
 import { useLocalRecords } from '../session/useLocalRecords.ts';
@@ -85,7 +86,69 @@ function relativeTime(time?: number) {
   return `${Math.floor(diff / 86_400_000)} 天前`;
 }
 
+function AccountMenu({ session, theme, online, storage, disabled, onLogout }: {
+  session: AppSession;
+  theme: ReturnType<typeof useTheme>;
+  online: boolean;
+  storage: string;
+  disabled: boolean;
+  onLogout: () => void;
+}) {
+  const [panel, setPanel] = useState<'actions' | 'settings' | null>(null);
+  const root = useRef<HTMLDivElement>(null);
+  const trigger = useRef<HTMLButtonElement>(null);
+  const first = useRef<HTMLButtonElement>(null);
+  const { user, budget } = session;
+  const id = user.id || user.name || '访客';
+  const ratio = budget?.limit > 0 && Number.isFinite(budget.used) && budget.used >= 0
+    ? Math.min(1, budget.used / budget.limit) : null;
+  const percent = ratio === null ? '—' : ratio > 0 && ratio < .01 ? '<1%' : Math.floor(ratio * 100) + '%';
+
+  useEffect(() => {
+    if (!panel) return;
+    first.current?.focus({ preventScroll: true });
+    function dismiss(event: Event) {
+      if (!root.current?.contains(event.target as Node)) setPanel(null);
+    }
+    document.addEventListener('pointerdown', dismiss);
+    document.addEventListener('focusin', dismiss);
+    return () => {
+      document.removeEventListener('pointerdown', dismiss);
+      document.removeEventListener('focusin', dismiss);
+    };
+  }, [panel]);
+
+  return <div className="sidebar-footer" ref={root} onKeyDown={event => {
+    if (panel && event.key === 'Escape') {
+      event.stopPropagation();
+      event.preventDefault();
+      setPanel(null);
+      trigger.current?.focus();
+    }
+  }}>
+    <button className="account-trigger" type="button" ref={trigger} aria-expanded={!!panel}
+      aria-label={`账户菜单，${id}，全站今日已用 ${percent}`} onClick={() => setPanel(panel ? null : 'actions')}>
+      <span className="account-avatar" aria-hidden="true">{Array.from(user.name?.trim() || id)[0].toUpperCase()}</span>
+      <strong title={id}>{id}</strong>
+      <span className="account-percent" title="全站今日已用额度">{percent}</span>
+    </button>
+    {panel && <div className="account-popover" role="group" aria-label={panel === 'actions' ? '账户操作' : '设置'}>
+      {panel === 'actions' ? <>
+        <button className="account-action" type="button" ref={first} onClick={() => setPanel('settings')}><IconSettings size={18}/>设置<IconChevronRight size={15}/></button>
+        {session.mode !== 'guest' && <button className="account-action" type="button" disabled={disabled} onClick={() => { setPanel(null); onLogout(); }}><IconLogout size={18}/>退出登录</button>}
+      </> : <>
+        <button className="account-action" type="button" ref={first} aria-label="返回账户菜单" onClick={() => setPanel('actions')}><IconArrowLeft size={17}/>设置</button>
+        <div className="account-setting">外观<ThemeToggle {...theme}/></div>
+        <div className="account-setting">全站今日已用<span>{percent}</span></div>
+        <div className="account-details">{online ? '服务在线' : '后端待检查'}<br/>{storage}</div>
+      </>}
+    </div>}
+    <span className="sr-only" role="status" aria-label="本机存储状态">{storage}</span>
+  </div>;
+}
+
 export function App() {
+  const theme = useTheme();
   const [authenticated, setAuthenticated] = useState<boolean | null>(null);
   const [appSession, setAppSession] = useState<AppSession | null>(null);
   const [entryConfig, setEntryConfig] = useState<EntryConfig | null>(null);
@@ -116,7 +179,6 @@ export function App() {
   const [sidebarWidth, setSidebarWidth] = useState(readSidebarWidth);
   const [resizingSidebar, setResizingSidebar] = useState(false);
   const [showScrollBottom, setShowScrollBottom] = useState(false);
-  const [query, setQuery] = useState('');
   const chat = useRef<HTMLElement>(null);
   const mobileMenuTrigger = useRef<HTMLButtonElement>(null);
   const resizeCleanup = useRef<(() => void) | null>(null);
@@ -144,7 +206,6 @@ export function App() {
     }
     return [...map.values()].map(item => ({ ...item, title: (item.title || '新对话') + (item.editArchive ? ' · 编辑前版本' : '') })).sort((a, b) => b.updatedAt - a.updatedAt);
   }, [messages, materials, states]);
-  const visibleConversations = authenticated ? conversations.filter(item => !query.trim() || item.title.toLowerCase().includes(query.trim().toLowerCase())) : [];
   const current = authenticated ? messages.filter(message => (message.conversationId ?? LEGACY_CONVERSATION_ID) === conversationId) : [];
   const currentQuiz = [...current].reverse().find(message => quizBoards(message).length > 0);
   // The quiz stays current for followups until the learner moves on: it is the
@@ -230,7 +291,7 @@ export function App() {
   useEffect(() => {
     // A user change or exit resets transient UI; a same-user expiry keeps it.
     detachActiveTurn();
-    setImporting(false); setInput(''); setSource(null); setQuery(''); setExitRisk(false);
+    setImporting(false); setInput(''); setSource(null); setExitRisk(false);
   }, [appSession?.user.id]);
   useEffect(() => {
     try { localStorage.setItem(SIDEBAR_WIDTH_KEY, String(sidebarWidth)); } catch { /* 仅本次生效 */ }
@@ -463,7 +524,7 @@ export function App() {
     if (id === conversationId) setConversationId(crypto.randomUUID());
   }
 
-  if(authenticated===false&&entryConfig?.mode!=='internal')return <div className="auth-screen"><div className="auth-theme-toggle"><ThemeToggle/></div><section className="auth-card"><img src={LOGO} alt="" className="brand-mark"/><h1>Cramameleon</h1><p>使用破壁计划账号进入学习空间</p>{entryConfig?.oldSiteAccessMode==='beta'&&<p role="status">当前为内测模式，仅开放给获邀账号。</p>}{notice&&<div role="alert" className="notice"><span className="notice-text">{notice}</span><button type="button" className="notice-dismiss" aria-label="关闭提示" title="关闭提示" onClick={() => setNotice('')}><IconClose size={14}/></button></div>}{entryConfig?.mode==='old-site'?<a className="primary-button entry-link" href={entryConfig.oldSiteEntryUrl}>从破壁计划进入</a>:<p role="status">正在确认进入方式…</p>}<small>学习记录保存在当前浏览器，按账号隔离。</small></section></div>;
+  if(authenticated===false&&entryConfig?.mode!=='internal')return <div className="auth-screen"><div className="auth-theme-toggle"><ThemeToggle {...theme}/></div><section className="auth-card"><img src={LOGO} alt="" className="brand-mark"/><h1>Cramameleon</h1><p>使用破壁计划账号进入学习空间</p>{entryConfig?.oldSiteAccessMode==='beta'&&<p role="status">当前为内测模式，仅开放给获邀账号。</p>}{notice&&<div role="alert" className="notice"><span className="notice-text">{notice}</span><button type="button" className="notice-dismiss" aria-label="关闭提示" title="关闭提示" onClick={() => setNotice('')}><IconClose size={14}/></button></div>}{entryConfig?.mode==='old-site'?<a className="primary-button entry-link" href={entryConfig.oldSiteEntryUrl}>从破壁计划进入</a>:<p role="status">正在确认进入方式…</p>}<small>学习记录保存在当前浏览器，按账号隔离。</small></section></div>;
   return <div
     className={`app${sidebarOpen ? ' sidebar-open' : ''}${sidebarCollapsed ? ' sidebar-collapsed' : ''}${resizingSidebar ? ' sidebar-resizing' : ''}`}
     style={{ '--sidebar-w': `${sidebarWidth}px` } as CSSProperties}
@@ -474,37 +535,12 @@ export function App() {
         <button type="button" className="icon-button mobile-only" onClick={() => { setSidebarOpen(false); requestAnimationFrame(() => mobileMenuTrigger.current?.focus()); }} aria-label="关闭侧边栏" title="关闭侧边栏"><IconClose size={18}/></button>
       </div>
       <button type="button" className="new-chat" onClick={newConversation} disabled={!authenticated || busy || importing || leaving || !loaded}><IconPlus size={16}/><span>新对话</span></button>
-      <input className="search" placeholder="搜索对话" value={authenticated && loaded ? query : ''} disabled={!authenticated} onChange={event => setQuery(event.target.value)} aria-label="搜索对话"/>
-      <div className="sidebar-label">对话</div>
-      <nav className="conversation-list">
-        {authenticated && !visibleConversations.length && <div className="list-empty">{query ? '没有匹配的对话' : '还没有对话'}</div>}
-        {visibleConversations.map(item => {
-          const switchLocked = (busy || importing) && item.id !== conversationId;
-          return <div key={item.id} className={`conversation-item ${item.id === conversationId ? 'active' : ''}`}>
-            <button
-              type="button"
-              className="conversation-main"
-              disabled={leaving || !loaded || switchLocked}
-              title={switchLocked ? `${item.title}（当前正在生成或导入，完成后可切换）` : item.title}
-              onClick={() => openConversation(item.id)}
-            >
-              <span className="conversation-title">{item.running && <span className="running-dot"/>}{item.title}</span>
-              <span className="conversation-meta">{relativeTime(item.updatedAt)} · {item.count} 条</span>
-            </button>
-            <button type="button" className="conversation-delete" disabled={leaving || !loaded} onClick={() => deleteConversation(item.id)} aria-label={`删除对话 ${item.title}`} title="删除"><IconClose size={14}/></button>
-          </div>;
-        })}
-      </nav>
-      <div className="sidebar-footer">
-        <div className="sidebar-footer-row">
-          <div className="sidebar-status">
-            <span className={`status-dot ${health?.status === 'ok' ? 'online' : 'offline'}`}/>
-            <span>{health?.status === 'ok' ? '服务在线' : '后端待检查'}</span>
-          </div>
-          {authenticated && appSession?.mode !== 'guest' && <button type="button" className="sidebar-logout" disabled={busy || importing || leaving} onClick={() => void logout()}>退出</button>}
-        </div>
-        {authenticated && <small role="status" aria-label="本机存储状态">{storageFailed ? '本机记录需要处理' : storageStatus}</small>}
-      </div>
+      <ConversationList key={`list:${authenticated ? appSession?.user.id : ''}`} userId={authenticated ? appSession?.user.id ?? '' : ''}
+        items={authenticated ? conversations : []} current={conversationId} locked={busy || importing}
+        disabled={!authenticated || leaving || !loaded} onOpen={openConversation} onDelete={deleteConversation} relativeTime={relativeTime}/>
+      {authenticated && appSession && <AccountMenu key={appSession.user.id} session={appSession} theme={theme}
+        online={health?.status === 'ok'} storage={storageFailed ? '本机记录需要处理' : storageStatus}
+        disabled={busy || importing || leaving} onLogout={() => { setSidebarOpen(false); void logout(); }}/>}
       <div
         className="sidebar-resizer"
         role="separator"
@@ -540,7 +576,7 @@ export function App() {
           <IconSidebar size={17}/>
         </button>
         <div className="topbar-title"><strong title={currentTitle}>{currentTitle}</strong></div>
-        <ThemeToggle/>
+        <ThemeToggle {...theme}/>
       </header>
 
       {authenticated && (states[conversationId]?.course || states[conversationId]?.chapter || states[conversationId]?.progress) && <div className="learning-progress" aria-label="学习位置"><div className="learning-progress-inner">{(states[conversationId]?.course || states[conversationId]?.chapter) && <strong className="learning-progress-head"><IconBook size={14}/>{[states[conversationId]?.course, states[conversationId]?.chapter].filter(Boolean).join(' · ')}</strong>}{states[conversationId]?.progress && <span>{states[conversationId]?.progress}</span>}</div></div>}
@@ -650,13 +686,15 @@ export function App() {
           onSource={setSource}
           onChange={scope => setMaterials(previous => ({ ...previous, [conversationId]: scope }))}
           onSubmit={() => void run(input)}
-          actions={<>
-            <span className="composer-hint">Enter 发送 · Shift+Enter 换行</span>
-            {busy ? <button className="stop-button" type="button" onClick={stop} aria-label="停止" title="停止"><IconStop size={13}/></button> : <button className="send-button" type="submit" disabled={!input.trim() || !canRun} aria-label="发送消息" title="发送消息"><IconSend size={16}/></button>}
-          </>}
+          actions={busy
+            ? <button className="stop-button" type="button" onClick={stop} aria-label="停止" title="停止"><IconStop size={13}/></button>
+            : <span className="send-control">
+                <button className="send-button" type="submit" disabled={!input.trim() || !canRun} aria-label="发送消息" aria-describedby="send-help"><IconSend size={16}/></button>
+                <span id="send-help" role="tooltip">Enter 发送 · Shift + Enter 换行</span>
+              </span>}
         >
           <label className="sr-only" htmlFor="message-input">输入消息</label>
-          <textarea ref={textarea} id="message-input" maxLength={8000} rows={1} placeholder="问点什么，或者说“考考我”…" value={loaded ? input : ''} disabled={!canRun} onChange={event => setInput(event.target.value)} onKeyDown={event => { if (event.key === 'Enter' && !event.shiftKey && !event.nativeEvent.isComposing) { event.preventDefault(); void run(input); } }}/>
+          <textarea ref={textarea} id="message-input" maxLength={8000} rows={1} placeholder="输入问题，或试试“考考我”" value={loaded ? input : ''} disabled={!canRun} onChange={event => setInput(event.target.value)} onKeyDown={event => { if (event.key === 'Enter' && !event.shiftKey && !event.nativeEvent.isComposing) { event.preventDefault(); void run(input); } }}/>
         </MaterialComposer>
         </>}
       </footer>

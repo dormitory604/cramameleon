@@ -130,8 +130,8 @@ export function MaterialComposer({session, scope, disabled, onChange, onBusy, on
   </section>}
   </div>}
   {!!scope.documents.length && <details className="materials-panel">
-   <summary><IconChevronRight size={14} className="disclosure-arrow"/><span className="material-summary-label">学习资料（已选 {scope.selectedIds.length}/{scope.documents.length}）</span><span className="material-names">{scope.documents.map(doc => doc.title).join('、')}</span></summary>
-   <p className="materials-hint" aria-label="本轮资料范围" role="status">{!selected.length?'尚未勾选资料，没有可检索的本地文件。请勾选下方文件、导入其他资料，或直接在问题中粘贴原文；也可明确选择按通用知识回答。':`本轮已选 ${selected.length} 份资料，仅检索已选文件的可用文本；勾选不代表已读取全文。可取消勾选或移除以调整范围。`}</p>
+   <summary><IconChevronRight size={14} className="disclosure-arrow"/><span className="material-summary-label">学习资料（已选 {scope.selectedIds.length}/{scope.documents.length}）</span><span className="material-names">{selected.map(doc => doc.title).join('、')}</span></summary>
+   <p className="materials-hint" aria-label="本轮资料范围" role="status">{!selected.length?'尚未勾选资料。勾选下方文件，或直接粘贴原文。':`已选 ${selected.length} 份，回答时按需查阅，不会自动通读全文。`}</p>
    <ul className="material-list">{scope.documents.map(doc=><li key={doc.id}>
     <div className="material-item-head">
      <label><input type="checkbox" aria-label={`使用资料 ${doc.title}`} disabled={locked} checked={scope.selectedIds.includes(doc.id)} onChange={e=>onChange({...scope,selectedIds:e.target.checked?[...scope.selectedIds,doc.id]:scope.selectedIds.filter(id=>id!==doc.id)})}/><span>{doc.title}</span></label>
@@ -140,12 +140,15 @@ export function MaterialComposer({session, scope, disabled, onChange, onBusy, on
     </div>
     <div className="material-item-controls">
      <select aria-label={`资料类型 ${doc.title}`} disabled={locked} value={doc.kind??'material'} onChange={e=>onChange({...scope,documents:scope.documents.map(d=>d.id===doc.id?{...d,kind:e.target.value as Document['kind']}:d)})}><option value="material">普通资料</option><option value="past_paper">历年试题（自行确认）</option></select>
-     {doc.chunks.length>0 && <button type="button" onClick={()=>onSource(doc.chunks[0])}>查看文本：{doc.title}</button>}
-     <button type="button" className="material-remove" disabled={locked} onClick={()=>onChange({documents:scope.documents.filter(d=>d.id!==doc.id),selectedIds:scope.selectedIds.filter(id=>id!==doc.id)})}>移除：{doc.title}</button>
+     {doc.chunks.length>0 && <button type="button" aria-label={`查看文本：${doc.title}`} onClick={()=>onSource(doc.chunks[0])}>查看文本</button>}
+     <button type="button" className="material-remove" aria-label={`移除：${doc.title}`} disabled={locked} onClick={()=>onChange({documents:scope.documents.filter(d=>d.id!==doc.id),selectedIds:scope.selectedIds.filter(id=>id!==doc.id)})}>移除</button>
     </div>
     {!doc.chunks.length&&!doc.chunkCount&&<p className="material-warning">没有可用文本。请取消勾选并移除此资料，换用可复制文本的文件重新导入。</p>}
-    {doc.warnings.map((warning,i)=><p className="material-warning" key={i}>{warning}</p>)}
-    {!!doc.warnings.length&&<p className="material-warning">请查看缓存文本并对照原文件；缺失内容可另存为 TXT／Markdown 补充导入，或取消勾选此资料后重选。</p>}
+    {!!doc.warnings.length && <details className="material-notes">
+     <summary><IconChevronRight size={13} className="disclosure-arrow"/>部分内容可能不完整，查看解析说明</summary>
+     {doc.warnings.map((warning,i)=><p className="material-warning" key={i}>{warning}</p>)}
+     <p className="material-warning">如有遗漏，可粘贴原文或导入 TXT、Markdown 文件补充。</p>
+    </details>}
    </li>)}</ul>
   </details>}
   {children}

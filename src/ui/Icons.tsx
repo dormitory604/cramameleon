@@ -146,3 +146,22 @@ export function IconBook(props: IconProps) {
     </Base>
   );
 }
+
+export function IconSettings(props: IconProps) {
+  return <Base {...props}>
+    <path d="M10 2h4l.6 2.6 2 .9 2.4-1.2 2.2 3.6-2 1.9v4.4l2 1.9-2.2 3.6-2.4-1.2-2 .9L14 22h-4l-.6-2.6-2-.9L5 19.7l-2.2-3.6 2-1.9V9.8l-2-1.9L5 4.3l2.4 1.2 2-.9Z"/>
+    <circle cx="12" cy="12" r="3.5"/>
+  </Base>;
+}
+
+export function IconLogout(props: IconProps) {
+  return <Base {...props}><path d="M10 3H5a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h5m-1-9h12m-5-5 5 5-5 5"/></Base>;
+}
+
+export function IconFolder(props: IconProps) {
+  return <Base {...props}><path d="M2.5 6a2 2 0 0 1 2-2H10l2.5 3h7a2 2 0 0 1 2 2v9a2 2 0 0 1-2 2h-15a2 2 0 0 1-2-2Z"/></Base>;
+}
+
+export function IconPin(props: IconProps) {
+  return <Base {...props}><path d="m14 3 7 7-2 1-4 4-1 5-10-10 5-1 4-4ZM9 15l-6 6"/></Base>;
+}

@@ -239,7 +239,8 @@ test('a delayed old session response cannot restore revoked access or overwrite 
   await expect(page.getByText('旧用户的回答', { exact: true })).toHaveCount(0);
   await expect(page.locator('.msg')).toHaveCount(0);
   await page.route('**/api/logout', r => r.fulfill({ status: 204 }));
-  await page.getByRole('button', { name: '退出', exact: true }).click();
+  await page.getByRole('button', { name: /^账户菜单/ }).click();
+  await page.getByRole('button', { name: '退出登录', exact: true }).click();
   await page.route('**/api/internal/session', r => r.fulfill({ json: session }));
   await enterWithToken(page, 'original-token');
   await expect(page.getByText('旧用户的回答', { exact: true })).toBeVisible();

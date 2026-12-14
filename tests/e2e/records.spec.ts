@@ -76,7 +76,8 @@ test('persistent write failure offers explicit exit, revokes the session and kee
   await page.evaluate(() => { window.nativeWrites.abort = true; });
   await openMaterials(page);
   await material(page, 'exit-private.txt').uncheck();
-  await page.getByRole('button', { name: '退出', exact: true }).click();
+  await page.getByRole('button', { name: /^账户菜单/ }).click();
+  await page.getByRole('button', { name: '退出登录', exact: true }).click();
   await expect(page.getByRole('button', { name: '仍然退出（可能丢失修改）', exact: true })).toBeVisible();
   await expect(page.getByText(/仍然退出可能丢失未保存的修改/)).toBeVisible();
   expect(logoutRequests).toBe(0);
@@ -93,7 +94,8 @@ test('persistent write failure offers explicit exit, revokes the session and kee
   await expect(page.getByLabel('输入消息')).toBeEnabled();
   await expect(page.locator('.conversation-main')).toHaveCount(0);
   await expect(page.getByLabel('使用资料 exit-private.txt', { exact: true })).toHaveCount(0);
-  await page.getByRole('button', { name: '退出', exact: true }).click();
+  await page.getByRole('button', { name: /^账户菜单/ }).click();
+  await page.getByRole('button', { name: '退出登录', exact: true }).click();
   await expect(page.getByRole('button', { name: '进入学习空间' })).toBeVisible();
   expect(logoutRequests).toBe(2);
   currentSession = session;
@@ -342,14 +344,15 @@ test('exit flushes pending edits; users stay isolated when the next read fails a
   await expect(page.getByLabel('使用资料 private-a.txt', { exact: true })).toBeChecked();
   await openMaterials(page);
   await material(page, 'private-a.txt').uncheck();
-  await page.getByRole('button', { name: '退出', exact: true }).click();
+  await page.getByRole('button', { name: /^账户菜单/ }).click();
+  await page.getByRole('button', { name: '退出登录', exact: true }).click();
   await expect(page.getByRole('button', { name: '进入学习空间' })).toBeVisible();
   currentSession = { ...session, user: { id: 'records-user-b', name: 'B' } };
   await page.evaluate(() => { (window as any).failReads = true; });
   await page.getByLabel('内部访问口令').fill('controlled-token');
   await page.getByRole('button', { name: '进入学习空间' }).click();
   await expect(page.getByText(/读取本机记录失败/)).toBeVisible();
-  await expect(page.getByRole('button', { name: '退出', exact: true })).toBeEnabled();
+  await expect(page.getByRole('button', { name: /^账户菜单/ })).toBeEnabled();
   await expect(page.locator('.conversation-main')).toHaveCount(0);
   await expect(page.getByLabel('使用资料 private-a.txt', { exact: true })).toHaveCount(0);
   await expect(page.getByLabel('输入消息')).toBeDisabled();
@@ -358,7 +361,8 @@ test('exit flushes pending edits; users stay isolated when the next read fails a
   await expect(page.getByLabel('输入消息')).toBeEnabled();
   await expect(material(page, 'private-a.txt')).toHaveCount(0);
   await importMaterial(page, 'private-b.txt');
-  await page.getByRole('button', { name: '退出', exact: true }).click();
+  await page.getByRole('button', { name: /^账户菜单/ }).click();
+  await page.getByRole('button', { name: '退出登录', exact: true }).click();
   currentSession = session;
   await page.getByLabel('内部访问口令').fill('controlled-token');
   await page.getByRole('button', { name: '进入学习空间' }).click();
@@ -541,7 +545,8 @@ test('exit awaits the in-flight snapshot and prevents edits until the save finis
   await page.route('**/api/logout', route => route.fulfill({ json: {} }));
   await importMaterial(page, 'exit-snapshot.txt');
   await page.waitForTimeout(250);
-  await page.getByRole('button', { name: '退出', exact: true }).click();
+  await page.getByRole('button', { name: /^账户菜单/ }).click();
+  await page.getByRole('button', { name: '退出登录', exact: true }).click();
   await expect(material(page, 'exit-snapshot.txt')).toBeDisabled();
   await page.evaluate(() => { window.nativeWrites.releaseThrough = 1; });
   await expect(page.getByRole('button', { name: '进入学习空间' })).toBeVisible();
