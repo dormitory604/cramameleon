@@ -1,15 +1,76 @@
-import { useRef, useState } from 'react';
-import { IconChevronRight, IconClose, IconFolder, IconPin, IconPlus, IconSearch } from './Icons.tsx';
+import { useEffect, useRef, useState } from 'react';
+import { IconCheck, IconChevronRight, IconFolder, IconPin, IconPlus, IconSearch } from './Icons.tsx';
+import { ConversationMenu } from './ConversationMenu.tsx';
 
 type Conversation = { id: string; title: string; updatedAt: number; running: boolean; count: number };
 type Folder = { id: string; name: string };
 type Layout = {
+  titles?: Record<string, string>;
   folders: Folder[];
   membership: Record<string, string>;
   pinned: string[];
   order: string[];
   sort: 'recent' | 'oldest' | 'manual';
 };
+
+const sortLabels = { recent: '最近更新', oldest: '最早更新', manual: '手动排序' };
+const sortOptions = Object.keys(sortLabels) as Layout['sort'][];
+
+function SortMenu({ value, disabled, onChange }: {
+  value: Layout['sort'];
+  disabled: boolean;
+  onChange: (value: Layout['sort']) => void;
+}) {
+  const [open, setOpen] = useState(false);
+  const root = useRef<HTMLDivElement>(null);
+  const trigger = useRef<HTMLButtonElement>(null);
+
+  useEffect(() => {
+    if (!open) return;
+    root.current?.querySelector<HTMLButtonElement>('[aria-checked=true]')?.focus({ preventScroll: true });
+    function dismiss(event: Event) {
+      if (!root.current?.contains(event.target as Node)) setOpen(false);
+    }
+    document.addEventListener('pointerdown', dismiss);
+    document.addEventListener('focusin', dismiss);
+    return () => {
+      document.removeEventListener('pointerdown', dismiss);
+      document.removeEventListener('focusin', dismiss);
+    };
+  }, [open]);
+
+  function close() {
+    setOpen(false);
+    trigger.current?.focus({ preventScroll: true });
+  }
+
+  return <div ref={root} className="sort-control" onKeyDown={event => {
+    if (event.key === 'Escape' && open) {
+      event.stopPropagation();
+      event.preventDefault();
+      close();
+    }
+    if (event.key === 'ArrowDown' || event.key === 'ArrowUp') {
+      event.preventDefault();
+      if (!open) { setOpen(true); return; }
+      const options = Array.from(event.currentTarget.querySelectorAll<HTMLButtonElement>('[role=menuitemradio]'));
+      const index = options.indexOf(document.activeElement as HTMLButtonElement);
+      const step = event.key === 'ArrowDown' ? 1 : -1;
+      options[(index + step + options.length) % options.length]?.focus();
+    }
+  }}>
+    <button type="button" ref={trigger} aria-label="对话排序" aria-haspopup="menu" aria-expanded={open}
+      disabled={disabled} onClick={() => setOpen(!open)}>
+      {sortLabels[value]}<IconChevronRight size={14}/>
+    </button>
+    {open && <div className="sort-options" role="menu" aria-label="排序方式">
+      {sortOptions.map(option => <button type="button" role="menuitemradio" key={option}
+        tabIndex={-1} aria-checked={option === value} onClick={() => { onChange(option); close(); }}>
+        {sortLabels[option]}{option === value && <IconCheck size={16}/>}
+      </button>)}
+    </div>}
+  </div>;
+}
 
 const initial: Layout = { folders: [], membership: {}, pinned: [], order: [], sort: 'recent' };
 
@@ -23,7 +84,23 @@ function readLayout(key: string): Layout {
   return initial;
 }
 
-export function ConversationList({ userId, items, current, locked, disabled, onOpen, onDelete, relativeTime }: {
+export function useConversationPreferences(userId: string) {
+  const key = 'cramameleon.conversations.v1.' + userId;
+  function load() { return { key, layout: userId ? readLayout(key) : initial, temporary: false }; }
+  const [state, setState] = useState(load);
+  if (state.key !== key) setState(load());
+  function save(change: Partial<Layout>) {
+    const layout = { ...state.layout, ...change };
+    let temporary = false;
+    try { localStorage.setItem(key, JSON.stringify(layout)); }
+    catch { temporary = true; }
+    setState({ key, layout, temporary });
+  }
+  return { layout: state.layout, temporary: state.temporary, save };
+}
+
+export function ConversationList({ preferences, userId, items, current, locked, disabled, onOpen, onDelete, relativeTime }: {
+  preferences: ReturnType<typeof useConversationPreferences>;
   userId: string;
   items: Conversation[];
   current: string;
@@ -33,25 +110,15 @@ export function ConversationList({ userId, items, current, locked, disabled, onO
   onDelete: (id: string) => void;
   relativeTime: (time: number) => string;
 }) {
-  const key = 'cramameleon.conversations.v1.' + userId;
-  const [layout, setLayout] = useState(() => userId ? readLayout(key) : initial);
-  const [temporary, setTemporary] = useState(false);
+  const { layout, save, temporary } = preferences;
   const [query, setQuery] = useState('');
   const [collapsed, setCollapsed] = useState<string[]>([]);
-  const [actions, setActions] = useState('');
   const [editing, setEditing] = useState<Folder | null>(null);
   const [target, setTarget] = useState('');
   const dragging = useRef('');
   const { folders, pinned, membership, sort } = layout;
   const filter = query.trim().toLowerCase();
   const manual = sort === 'manual' && !filter;
-
-  function save(change: Partial<Layout>) {
-    const next = { ...layout, ...change };
-    setLayout(next);
-    try { localStorage.setItem(key, JSON.stringify(next)); setTemporary(false); }
-    catch { setTemporary(true); }
-  }
 
   // 手动顺序独立于消息时间。首次切换时沿用当前顺序，后续新对话排在组首。
   const rank = new Map(layout.order.map((id, index) => [id, index]));
@@ -81,7 +148,6 @@ export function ConversationList({ userId, items, current, locked, disabled, onO
     if (!id) return;
     save({ membership: { ...membership, [id]: folder } });
     setCollapsed(collapsed.filter(value => value !== folder));
-    setActions('');
   }
 
   function removeFolder(id: string) {
@@ -94,25 +160,24 @@ export function ConversationList({ userId, items, current, locked, disabled, onO
   function removeItem(id: string) {
     const next = { ...membership };
     delete next[id];
-    save({ membership: next, pinned: pinned.filter(value => value !== id), order: layout.order.filter(value => value !== id) });
+    const titles = { ...layout.titles };
+    delete titles[id];
+    save({ titles, membership: next, pinned: pinned.filter(value => value !== id), order: layout.order.filter(value => value !== id) });
     onDelete(id);
   }
 
   const invalid = !editing?.name.trim() || folders.some(f => f.id !== editing.id && f.name.toLowerCase() === editing.name.trim().toLowerCase());
   return <>
-    <label className="conversation-search"><IconSearch size={18}/>
-      <input className="search" type="search" placeholder="搜索对话" value={query} disabled={!userId} onChange={event => { setQuery(event.target.value); setActions(''); }} aria-label="搜索对话"/>
+    <label className="conversation-search"><IconSearch size={17}/>
+      <input className="search" type="search" placeholder="搜索对话" value={query} disabled={!userId} onChange={event => { setQuery(event.target.value); }} aria-label="搜索对话"/>
     </label>
     <div className="list-toolbar">
-      <button type="button" aria-label="新建文件夹" disabled={disabled} onClick={() => { setEditing({ id: '', name: '' }); setQuery(''); setActions(''); }}>
+      <button type="button" aria-label="新建文件夹" aria-expanded={editing?.id === ''} disabled={disabled} onClick={() => { setEditing({ id: '', name: '' }); setQuery(''); }}>
         <IconPlus size={15}/>文件夹
       </button>
-      <select aria-label="对话排序" disabled={disabled} value={sort} onChange={event => {
-        const value = event.target.value as Layout['sort'];
+      <SortMenu value={sort} disabled={disabled} onChange={value => {
         save({ sort: value, order: value === 'manual' && !layout.order.length ? sorted.map(item => item.id) : layout.order });
-      }}>
-        <option value="recent">最近更新</option><option value="oldest">最早更新</option><option value="manual">手动排序</option>
-      </select>
+      }}/>
     </div>
     {temporary && <div role="status" className="list-empty">无法保存分类，本次更改仅在当前页面有效。</div>}
     {editing && <form className="folder-editor" onKeyDown={event => {
@@ -149,7 +214,7 @@ export function ConversationList({ userId, items, current, locked, disabled, onO
             }}>
             <button type="button" aria-expanded={expanded} disabled={!!filter} onClick={() =>
               setCollapsed(expanded ? [...collapsed, group] : collapsed.filter(id => id !== group))}>
-              <IconChevronRight size={13}/>{top ? <IconPin/> : folder && <IconFolder/>}<span>{label}</span><small>{rows.length}</small>
+              <IconChevronRight size={13}/>{top ? <IconPin/> : folder && <IconFolder/>}<span>{label}</span>
             </button>
             {folder && <button type="button" disabled={disabled} aria-label={`管理文件夹 ${folder}`} title="重命名或删除文件夹" onClick={() => setEditing({ id: group, name: folder })}>•••</button>}
           </div>
@@ -157,10 +222,7 @@ export function ConversationList({ userId, items, current, locked, disabled, onO
           {expanded && rows.map((item, index) => {
             const switchLocked = locked && item.id !== current;
             const id = item.id;
-            const open = actions === id;
-            return <div className="conversation-entry" key={id} onKeyDown={event => {
-              if (event.key === 'Escape' && open) { event.stopPropagation(); setActions(''); event.currentTarget.querySelector<HTMLButtonElement>('.conversation-more')?.focus(); }
-            }}>
+            return <div className="conversation-entry" key={id}>
               <div className={`conversation-item ${id === current ? 'active' : ''}${target === id ? ' drop-target' : ''}`}
                 draggable={!disabled && (manual || !!folders.length)}
                 onDragStart={event => { dragging.current = id; event.dataTransfer.setData('text/plain', id); event.dataTransfer.effectAllowed = 'move'; }}
@@ -173,28 +235,23 @@ export function ConversationList({ userId, items, current, locked, disabled, onO
                   if (!manual || !rows.some(row => row.id === dragging.current)) return;
                   event.preventDefault(); reorder(dragging.current, id); setTarget(''); dragging.current = '';
                 }}>
+                {manual && rows.length > 1 && <div className="manual-steps">
+                  <button type="button" aria-label="上移" disabled={!index} onClick={() => reorder(id, rows[index - 1].id)}><IconChevronRight size={14}/></button>
+                  <button type="button" aria-label="下移" disabled={index === rows.length - 1} onClick={() => reorder(id, rows[index + 1].id)}><IconChevronRight size={14}/></button>
+                </div>}
                 <button type="button" className="conversation-main" disabled={disabled || switchLocked}
                   title={switchLocked ? `${item.title}（当前正在生成或导入，完成后可切换）` : item.title} onClick={() => onOpen(id)}>
                   <span className="conversation-title">{item.running && <span className="running-dot"/>}<span>{item.title}</span></span>
                   <span className="conversation-meta">{relativeTime(item.updatedAt)} · {item.count} 条{top && byFolder.has(membership[id]) && <span>{byFolder.get(membership[id])}</span>}</span>
                 </button>
-                <button className="conversation-more" type="button" aria-label={`管理对话 ${item.title}`} aria-expanded={open} disabled={disabled} onClick={() => setActions(open ? '' : id)}>•••</button>
-                <button type="button" className="conversation-delete" disabled={disabled} onClick={() => removeItem(id)} aria-label={`删除对话 ${item.title}`} title="删除"><IconClose size={14}/></button>
+                <ConversationMenu title={item.title} pinned={top} disabled={disabled} folders={folders} folder={membership[id] || ''}
+                  onPin={() => {
+                    save({ pinned: top ? pinned.filter(value => value !== id) : [...pinned, id] });
+                    setCollapsed(collapsed.filter(value => value !== (top ? membership[id] || '' : 'pinned')));
+                  }}
+                  onRename={title => save({ titles: { ...layout.titles, [id]: title } })}
+                  onMove={folderId => assign(id, folderId)} onDelete={() => removeItem(id)}/>
               </div>
-              {open && <div className="conversation-actions">
-                <button type="button" onClick={() => {
-                  save({ pinned: top ? pinned.filter(value => value !== id) : [...pinned, id] });
-                  setCollapsed(collapsed.filter(value => value !== (top ? membership[id] || '' : 'pinned')));
-                  setActions('');
-                }}><IconPin size={14}/>{top ? '取消置顶' : '置顶'}</button>
-                {manual && <>
-                  <button type="button" disabled={!index} onClick={() => reorder(id, rows[index - 1].id)}>上移</button>
-                  <button type="button" disabled={index === rows.length - 1} onClick={() => reorder(id, rows[index + 1].id)}>下移</button>
-                </>}
-                <select aria-label="移至文件夹" value={membership[id] || ''} onChange={event => assign(id, event.target.value)}>
-                  <option value="">未分类</option>{folders.map(f => <option key={f.id} value={f.id}>{f.name}</option>)}
-                </select>
-              </div>}
             </div>;
           })}
         </section>;

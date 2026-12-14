@@ -1,3 +1,4 @@
+import { openConversationMenu } from './helpers/conversationMenu.ts';
 import { test, expect } from '@playwright/test';
 const session={user:{id:'browser-user',name:'test'},mode:'internal',modelReady:true,model:'deepseek-flash',limits:{maxToolCalls:6,timeoutSeconds:120,maxOutputTokens:512},budget:{day:'2026-11-04',limit:100000,used:0}};
 test('multi-session history, retry, local quiz feedback, persistence and delete',async({page})=>{
@@ -48,7 +49,7 @@ test('multi-session history, retry, local quiz feedback, persistence and delete'
  const before=requests.length;await page.locator('.quiz-option').first().click();await expect(page.getByText('回答正确',{exact:true})).toBeVisible();expect(requests.length).toBe(before);
  await expect(page.getByText('已保存到当前浏览器')).toBeVisible();await page.waitForTimeout(300);
  await page.reload();await expect(page.getByText('回答正确',{exact:true})).toBeVisible();
- await page.getByRole('button',{name:'删除对话 另一课程'}).click();await page.waitForTimeout(350);await page.reload();await expect(page.getByText('1+1 等于多少？')).toHaveCount(0);
+ await openConversationMenu(page, page.getByRole('button',{name:'管理对话 另一课程'})); await page.locator('.conversation-popup .delete-action').click();await page.waitForTimeout(350);await page.reload();await expect(page.getByText('1+1 等于多少？')).toHaveCount(0);
 });
 test('missing key disables send and clearly explains setup',async({page})=>{
  await page.route('**/api/session',r=>r.fulfill({json:{...session,modelReady:false}}));

@@ -1,4 +1,4 @@
-import { ConversationList } from './ConversationList.tsx';
+import { ConversationList, useConversationPreferences } from './ConversationList.tsx';
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import type { CSSProperties, PointerEvent as ReactPointerEvent } from 'react';
 import { quizBoards } from '../contracts/index.ts';
@@ -186,6 +186,9 @@ export function App() {
   const following = useRef(true);
   const textarea = useRef<HTMLTextAreaElement>(null);
 
+  const listUser = authenticated ? appSession?.user.id ?? '' : '';
+  const preferences = useConversationPreferences(listUser);
+  const { titles } = preferences.layout;
   const conversations = useMemo(() => {
     const map = new Map<string, { id: string; title: string; updatedAt: number; running: boolean; count: number; editArchive?: true }>();
     for (const id of Object.keys(states)) {
@@ -204,8 +207,8 @@ export function App() {
       entry.count += 1;
       map.set(id, entry);
     }
-    return [...map.values()].map(item => ({ ...item, title: (item.title || '新对话') + (item.editArchive ? ' · 编辑前版本' : '') })).sort((a, b) => b.updatedAt - a.updatedAt);
-  }, [messages, materials, states]);
+    return [...map.values()].map(item => ({ ...item, title: titles?.[item.id] || (item.title || '新对话') + (item.editArchive ? ' · 编辑前版本' : '') })).sort((a, b) => b.updatedAt - a.updatedAt);
+  }, [messages, materials, states, titles]);
   const current = authenticated ? messages.filter(message => (message.conversationId ?? LEGACY_CONVERSATION_ID) === conversationId) : [];
   const currentQuiz = [...current].reverse().find(message => quizBoards(message).length > 0);
   // The quiz stays current for followups until the learner moves on: it is the
@@ -535,7 +538,7 @@ export function App() {
         <button type="button" className="icon-button mobile-only" onClick={() => { setSidebarOpen(false); requestAnimationFrame(() => mobileMenuTrigger.current?.focus()); }} aria-label="关闭侧边栏" title="关闭侧边栏"><IconClose size={18}/></button>
       </div>
       <button type="button" className="new-chat" onClick={newConversation} disabled={!authenticated || busy || importing || leaving || !loaded}><IconPlus size={16}/><span>新对话</span></button>
-      <ConversationList key={`list:${authenticated ? appSession?.user.id : ''}`} userId={authenticated ? appSession?.user.id ?? '' : ''}
+      <ConversationList key={`list:${listUser}`} userId={listUser} preferences={preferences}
         items={authenticated ? conversations : []} current={conversationId} locked={busy || importing}
         disabled={!authenticated || leaving || !loaded} onOpen={openConversation} onDelete={deleteConversation} relativeTime={relativeTime}/>
       {authenticated && appSession && <AccountMenu key={appSession.user.id} session={appSession} theme={theme}

@@ -165,3 +165,11 @@ export function IconFolder(props: IconProps) {
 export function IconPin(props: IconProps) {
   return <Base {...props}><path d="m14 3 7 7-2 1-4 4-1 5-10-10 5-1 4-4ZM9 15l-6 6"/></Base>;
 }
+
+export function IconMore(props: IconProps) {
+  return <Base {...props}>{[4, 12, 20].map(cx => <circle key={cx} cx={cx} cy="12" r="1.7" fill="currentColor" stroke="none"/>)}</Base>;
+}
+
+export function IconTrash(props: IconProps) {
+  return <Base {...props}><path d="M3 6h18M9 6V3h6v3M5 6l1 14a1 1 0 0 0 1 1h10a1 1 0 0 0 1-1l1-14M10 10v7m4-7v7"/></Base>;
+}

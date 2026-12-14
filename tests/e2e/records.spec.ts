@@ -1,3 +1,4 @@
+import { openConversationMenu } from './helpers/conversationMenu.ts';
 import { test, expect, type Page } from '@playwright/test';
 import type { LocalData } from '../../src/session/appStore.ts';
 import { controlNativeWrites } from './helpers/nativeWrites.ts';
@@ -290,10 +291,11 @@ test('deleting a running learning session removes its scope and ignores late mod
   await page.getByLabel('输入消息').fill('删除中的学习');
   await page.getByRole('button', { name: '发送消息', exact: true }).click();
   await expect(page.getByRole('button', { name: '停止', exact: true })).toBeVisible();
-  const remove = page.getByRole('button', { name: '删除对话 delete-notes.txt', exact: true });
+  const remove = page.getByRole('button', { name: '管理对话 delete-notes.txt', exact: true });
   try {
     await expect(remove).toBeEnabled();
-    await remove.click();
+    await openConversationMenu(page, remove);
+    await page.locator('.conversation-popup .delete-action').click();
   } finally { release(); }
   await expect(page.getByRole('button', { name: '停止', exact: true })).toHaveCount(0);
   await expect(page.getByLabel('使用资料 delete-notes.txt', { exact: true })).toHaveCount(0);
@@ -386,7 +388,7 @@ test('deletion cancels an in-flight real Worker and late parsing cannot recreate
   });
   await page.getByLabel('导入本地资料', { exact: true }).setInputFiles({ name: 'late.txt', mimeType: 'text/plain', buffer: Buffer.from('迟到的解析结果') });
   await workerStarted;
-  await page.getByRole('button', { name: '删除对话 initial.txt', exact: true }).click(); release();
+  await openConversationMenu(page, page.getByRole('button', { name: '管理对话 initial.txt', exact: true })); await page.locator('.conversation-popup .delete-action').click(); release();
   await expect(page.getByLabel('导入本地资料', { exact: true })).toBeEnabled();
   await page.getByLabel('导入本地资料', { exact: true }).setInputFiles({ name: 'new.txt', mimeType: 'text/plain', buffer: Buffer.from('新会话原文') });
   await expect(page.getByLabel('使用资料 new.txt', { exact: true })).toBeChecked();
@@ -428,7 +430,7 @@ test('legacy v2 messages without session IDs or materials restore, retry and sta
     { role: 'user', content: '继续旧问题' },
   ]);
   await expect(page.locator('.msg.user')).toHaveCount(2);
-  await page.getByRole('button', { name: '删除对话 旧问题', exact: true }).click();
+  await openConversationMenu(page, page.getByRole('button', { name: '管理对话 旧问题', exact: true })); await page.locator('.conversation-popup .delete-action').click();
   await page.reload();
   await expect(page.getByLabel('导入本地资料', { exact: true })).toBeEnabled();
   await expect(page.locator('.conversation-main')).toHaveCount(0);
@@ -532,7 +534,7 @@ test('a recovery copy that cannot be removed never rolls back a newer committed 
   await openMaterials(page);
   await expect(material(page, 'recovery-copy.txt')).toBeVisible();
   await expect(material(page, 'recovery-copy.txt')).not.toBeChecked();
-  await page.getByRole('button', { name: '删除对话 recovery-copy.txt', exact: true }).click();
+  await openConversationMenu(page, page.getByRole('button', { name: '管理对话 recovery-copy.txt', exact: true })); await page.locator('.conversation-popup .delete-action').click();
   await expect(page.getByText('已保存到当前浏览器', { exact: true })).toBeVisible();
   await page.reload();
   await expect(page.getByLabel('导入本地资料', { exact: true })).toBeEnabled();
@@ -560,7 +562,7 @@ test('deletion wins over an older in-flight save and remains deleted after immed
   await page.evaluate(() => { window.nativeWrites.releaseThrough = 0; });
   await importMaterial(page, 'deleted-snapshot.txt');
   await page.waitForTimeout(250);
-  await page.getByRole('button', { name: '删除对话 deleted-snapshot.txt', exact: true }).click();
+  await openConversationMenu(page, page.getByRole('button', { name: '管理对话 deleted-snapshot.txt', exact: true })); await page.locator('.conversation-popup .delete-action').click();
   await expect(page.locator('.conversation-main')).toHaveCount(0);
   await page.evaluate(() => { window.nativeWrites.releaseThrough = Infinity; });
   await page.reload();

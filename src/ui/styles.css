@@ -268,12 +268,14 @@ button:disabled { cursor: not-allowed; opacity: .5; }
   flex: none;
   display: flex;
   align-items: center;
-  gap: 8px;
+  gap: 11px;
   width: 100%;
-  padding: 8px 10px;
+  height: 42px;
+  padding: 0 12px;
+  font-size: 14px;
   border: 1px solid var(--border);
   background: var(--panel);
-  border-radius: 9px;
+  border-radius: 11px;
   font-weight: 500;
   transition: background-color .14s, border-color .14s;
 }
@@ -294,53 +296,93 @@ button:disabled { cursor: not-allowed; opacity: .5; }
 .search:focus { border-color: var(--border-strong); background: var(--panel); outline: none; }
 .search:focus-visible { outline: 2px solid var(--accent); outline-offset: 1px; }
 
-.conversation-search { position: relative; display: flex; align-items: center; margin-top: 9px; }
-.conversation-search svg { position: absolute; left: 11px; color: var(--muted); pointer-events: none; }
-.conversation-search .search { margin: 0; padding: 9px 10px 9px 37px; font-size: 14px; }
-.list-toolbar, .folder-heading, .folder-editor > div, .conversation-actions {
+.conversation-search { position: relative; display: flex; flex: none; align-items: center; margin-top: 8px; }
+.conversation-search svg { position: absolute; left: 13px; color: var(--muted); pointer-events: none; }
+.conversation-search .search {
+  margin: 0;
+  padding: 0 12px 0 40px;
+  height: 42px;
+  border: 1px solid var(--border);
+  background: var(--panel);
+  border-radius: 11px;
+  font-size: 14px;
+}
+.conversation-search input::placeholder, .folder-editor input::placeholder { color: var(--muted); }
+.conversation-search .search:focus, .folder-editor input:focus {
+  outline: none;
+  background: var(--panel);
+  border-color: var(--accent);
+  box-shadow: 0 0 0 2px var(--accent-soft);
+}
+.list-toolbar, .folder-heading, .folder-editor > div {
   display: flex;
   align-items: center;
   gap: 4px;
   font-size: 13px;
   color: var(--muted);
 }
-.list-toolbar { justify-content: space-between; padding: 9px 0 6px; }
-.list-toolbar :is(button, select), .folder-heading button, .folder-editor button, .conversation-actions :is(button, select), .conversation-more {
+.list-toolbar { flex: none; justify-content: space-between; margin: 10px 0 5px; }
+.list-toolbar button, .folder-heading button, .folder-editor button {
   display: inline-flex;
   align-items: center;
   justify-content: center;
-  gap: 4px;
+  gap: 5px;
   background: transparent;
   border: 0;
-  border-radius: 7px;
-  min-height: 32px;
-  padding: 4px 7px;
-  cursor: pointer;
+  border-radius: 9px;
+  min-height: 33px;
+  padding: 5px 8px;
+  white-space: nowrap;
 }
-.list-toolbar select { max-width: 56%; padding-inline: 3px; }
-.list-toolbar option, .conversation-actions option { background: var(--panel); color: var(--text); }
-:is(.list-toolbar, .folder-heading, .folder-editor, .conversation-actions) :is(button, select):hover:not(:disabled),
-.conversation-more:hover, .conversation-more[aria-expanded=true] { background: var(--active); color: var(--text); }
-.folder-editor, .conversation-actions { background: var(--panel); border: 1px solid var(--border); border-radius: 10px; padding: 7px; margin: 3px 0 7px; }
-.folder-editor input, .conversation-actions select { width: 100%; background: var(--sidebar); border: 1px solid var(--border); border-radius: 7px; padding: 6px 8px; font-size: 13px; }
-.folder-editor > div { margin-top: 5px; justify-content: flex-end; flex-wrap: wrap; }
+:is(.list-toolbar, .folder-heading, .folder-editor) button:hover:not(:disabled),
+.list-toolbar button[aria-expanded=true] { background: var(--hover); color: var(--text); }
+.sort-control { position: relative; }
+.sort-control > button svg { transform: rotate(90deg); }
+.sort-control > button[aria-expanded=true] svg { transform: rotate(-90deg); }
+.sort-options {
+  position: absolute;
+  z-index: 16;
+  right: 0;
+  top: calc(100% + 5px);
+  width: 158px;
+  padding: 6px;
+  background: var(--panel);
+  border: 1px solid var(--border);
+  border-radius: 14px;
+  box-shadow: var(--shadow-md);
+  color: var(--text);
+}
+.sort-options button { width: 100%; min-height: 37px; padding: 7px 11px; justify-content: space-between; font-size: 14px; }
+.sort-options button + button { margin-top: 2px; }
+.sort-options button[aria-checked=true] { background: var(--accent-soft); color: var(--accent); font-weight: 550; }
+.sort-options button:focus-visible { outline: 1px solid var(--accent); outline-offset: -1px; }
+.folder-editor { background: var(--panel); border: 1px solid var(--border); border-radius: 13px; padding: 10px; margin: 2px 0 8px; }
+.folder-editor input {
+  width: 100%;
+  height: 38px;
+  background: var(--sidebar);
+  border: 1px solid var(--border);
+  border-radius: 9px;
+  padding: 0 11px;
+  font-size: 14px;
+}
+.folder-editor > div { margin-top: 10px; gap: 6px; justify-content: flex-end; flex-wrap: wrap; }
 .folder-editor > span, .folder-editor button[title] { font-size: 12px; color: var(--bad); }
-.folder-editor button[type=submit] { color: var(--accent); font-weight: 600; }
+.folder-editor button[title] { margin-right: auto; padding-inline: 4px; }
+.folder-editor button[type=submit] { padding-inline: 13px; background: var(--accent); color: var(--accent-text); font-weight: 500; }
+.folder-editor button[type=submit]:hover:not(:disabled) { background: var(--accent-hover); color: var(--accent-text); }
+.folder-editor button[type=submit]:disabled { opacity: 1; background: var(--hover); color: var(--faint); }
 .conversation-group { flex: none; min-width: 0; }
 .folder-heading { margin: 3px 0; border-radius: 8px; }
 .folder-heading > button:first-child { flex: 1; min-width: 0; justify-content: flex-start; gap: 6px; text-align: left; font-weight: 550; }
 .folder-heading button:disabled { opacity: 1; cursor: default; }
 .folder-heading svg, .conversation-meta { flex: none; }
 .folder-heading button[aria-expanded=true] > svg:first-child { transform: rotate(90deg); }
-.folder-heading small { margin-left: auto; color: var(--faint); font-size: 12px; }
 .folder-heading span, .conversation-title > span:last-child, .conversation-meta span { white-space: nowrap; text-overflow: ellipsis; overflow: hidden; }
 .folder-empty { padding: 3px 8px 10px 26px; color: var(--muted); font-size: 12px; }
 .conversation-meta { white-space: nowrap; overflow: hidden; }
 .conversation-meta span { color: var(--accent); }
 .conversation-main { overflow: hidden; }
-.conversation-more { position: absolute; right: 31px; top: 50%; transform: translateY(-50%); color: var(--muted); font-size: 12px; padding: 0; width: 30px; }
-.conversation-actions { flex-wrap: wrap; }
-.conversation-actions button { flex: auto; padding-inline: 4px; }
 .drop-target { background: var(--accent-soft); box-shadow: inset 0 0 0 1px var(--accent); }
 .conversation-item[draggable=true] .conversation-main:active { cursor: grabbing; }
 .conversation-list {
@@ -366,33 +408,103 @@ button:disabled { cursor: not-allowed; opacity: .5; }
   text-align: left;
   border: 0;
   background: transparent;
-  padding: 10px 63px 10px 12px;
+  padding: 10px 75px 10px 12px;
   border-radius: 8px;
 }
 .conversation-item.active .conversation-main:disabled { opacity: 1; }
 .conversation-item:not(.active) .conversation-main:disabled { opacity: .52; }
 .conversation-title { display: flex; align-items: center; gap: 6px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; font-size: 14px; }
 .conversation-meta { display: flex; align-items: center; gap: 6px; font-size: 11.5px; color: var(--faint); }
-.conversation-delete {
+.conversation-tools {
+  display: flex;
+  gap: 6px;
+  align-items: center;
   position: absolute;
-  right: 4px;
+  right: 5px;
   top: 50%;
   transform: translateY(-50%);
+  opacity: 0;
+  pointer-events: none;
+  transition: opacity .12s;
+}
+.conversation-item:hover .conversation-tools, .conversation-tools:has(:focus-visible),
+.conversation-tools:has([aria-expanded=true]) { opacity: 1; pointer-events: auto; }
+.conversation-tools > button, .manual-steps button {
   display: grid;
   place-items: center;
-  width: 24px;
-  height: 24px;
+  width: 30px;
+  height: 32px;
   padding: 0;
   border: 0;
-  border-radius: 6px;
   background: transparent;
-  color: var(--faint);
-  opacity: 0;
-  transition: background-color .12s, color .12s;
+  color: var(--muted);
+  border-radius: 8px;
 }
-.conversation-item:hover .conversation-delete,
-.conversation-delete:focus-visible { opacity: 1; }
-.conversation-delete:hover:not(:disabled) { background: var(--bad-bg); color: var(--bad); }
+.conversation-tools > button:hover, .conversation-tools > button[aria-expanded=true], .manual-steps button:hover { color: var(--text); background: var(--panel); }
+.row-pin[aria-pressed=true] svg { color: var(--accent); fill: var(--accent-soft); }
+.conversation-more span {
+  position: absolute;
+  right: 0;
+  bottom: calc(100% + 3px);
+  padding: 4px 10px;
+  border-radius: 12px;
+  background: var(--text);
+  color: var(--panel);
+  font-size: 12px;
+  pointer-events: none;
+  visibility: hidden;
+}
+@media (hover: hover) {
+  .conversation-more:hover[aria-expanded=false] span { visibility: visible; transition: visibility 0s .3s; }
+}
+.manual-steps { display: grid; align-content: center; }
+.manual-steps button { width: 24px; height: 30px; }
+.manual-steps button:first-child svg { transform: rotate(-90deg); }
+.manual-steps button:last-child svg { transform: rotate(90deg); }
+.manual-steps + .conversation-main { padding-left: 3px; }
+.conversation-popup {
+  position: fixed;
+  inset: auto;
+  margin: 0;
+  width: min(224px, calc(100vw - 16px));
+  max-height: calc(100dvh - 16px);
+  overflow-y: auto;
+  padding: 8px;
+  border: 1px solid var(--border);
+  border-radius: 18px;
+  background: var(--panel);
+  color: var(--text);
+  box-shadow: var(--shadow-md);
+  font-size: 15px;
+  pointer-events: auto;
+}
+.conversation-popup > button, .conversation-popup form button {
+  display: flex;
+  align-items: center;
+  gap: 11px;
+  width: 100%;
+  padding: 10px 12px;
+  border: 0;
+  border-radius: 11px;
+  background: transparent;
+  text-align: left;
+  line-height: 1.6;
+}
+.conversation-popup button:hover, .conversation-popup button:focus-visible { background: var(--hover); }
+.conversation-popup button > svg:first-child { flex: none; width: 19px; height: 19px; }
+.conversation-popup button > svg:last-child:not(:first-child) { margin-left: auto; color: var(--muted); font: inherit; font-size: 13px; }
+.conversation-popup button span { overflow-wrap: anywhere; }
+.conversation-popup .delete-action { color: var(--bad); }
+.conversation-popup .delete-action:hover { background: var(--bad-bg); }
+.conversation-popup small { display: block; padding: 8px 12px; color: var(--muted); }
+.conversation-popup form { padding: 6px; }
+.conversation-popup input { width: 100%; margin: 8px 0 12px; padding: 8px; border: 1px solid var(--border-strong); border-radius: 9px; background: var(--bg); }
+.conversation-popup form div { display: flex; gap: 6px; justify-content: flex-end; }
+.conversation-popup form button { width: auto; font-size: 14px; padding: 6px 12px; }
+.conversation-popup form button[type=submit] { color: var(--accent-text); background: var(--accent); }
+:root[data-theme=dark] .conversation-popup { background: #2b2b2b; color: #eee; border-color: #383838; }
+:root[data-theme=dark] .conversation-popup > button:hover { background: #414141; }
+:root[data-theme=dark] .conversation-popup .delete-action { color: #ff857d; }
 .running-dot { flex: none; width: 7px; height: 7px; border-radius: 50%; background: var(--ok); animation: pulse 1.2s infinite; }
 
 .sidebar-footer { position: relative; flex: none; margin-top: 8px; padding-top: 8px; border-top: 1px solid var(--border); }
@@ -1001,11 +1113,11 @@ button:disabled { cursor: not-allowed; opacity: .5; }
 .access-form { display: flex; gap: 8px; align-items: center; padding: 8px 10px; }
 .access-form .search { min-width: 0; margin: 0; flex: 1; }
 
-/* Touch screens have no hover: keep session delete visible and large enough to tap. */
-@media (hover: none), (max-width: 760px) {
-  .conversation-main { padding-right: 72px; }
-  .conversation-more { width: 32px; right: 37px; }
-  .conversation-delete { opacity: 1; width: 32px; height: 32px; }
+/* 触屏上保留操作入口。 */
+@media (hover: none), (pointer: coarse) {
+  .conversation-main { padding-right: 80px; }
+  .conversation-tools { opacity: 1; pointer-events: auto; }
+  .conversation-tools > button { width: 33px; height: 36px; }
 }
 
 /* Modals (SourceViewer & RemoteMaterials) */

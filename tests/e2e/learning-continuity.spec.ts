@@ -1,3 +1,4 @@
+import { openConversationMenu } from './helpers/conversationMenu.ts';
 import { test, expect, type Page } from '@playwright/test';
 
 const session = { user: { id: 'continuity-user', name: 'test' }, mode: 'internal', modelReady: true, model: 'deepseek-flash', limits: { maxToolCalls: 6, timeoutSeconds: 120, maxOutputTokens: 1024 }, budget: { day: '2026-11-04', limit: 100000, used: 0 } };
@@ -56,7 +57,7 @@ test('storage status tracks the latest turn before reload and deletion', async (
   await send(page, '详细解释必要条件');
   await reloadSaved(page);
   await expect(page.getByText('接着解释必要条件。', { exact: true })).toBeVisible();
-  await page.getByRole('button', { name: '删除对话 开始学习', exact: true }).click();
+  await openConversationMenu(page, page.getByRole('button', { name: '管理对话 开始学习', exact: true })); await page.locator('.conversation-popup .delete-action').click();
   await reloadSaved(page);
   await expect(page.getByText('还没有对话', { exact: true })).toBeVisible();
   await expect(page.getByText('接着解释必要条件。', { exact: true })).toHaveCount(0);

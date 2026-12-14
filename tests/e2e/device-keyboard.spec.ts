@@ -275,7 +275,7 @@ test.describe('desktop keyboard', () => {
     await answer(page, 3, '好的，继续讲。');
     await expect(page.getByText('好的，继续讲。', { exact: true })).toBeVisible();
 
-    const remove = page.getByRole('button', { name: /^删除对话 / });
+    const remove = page.getByRole('button', { name: /^管理对话 / });
     await tabTo(page, remove);
     await expectFocusRing(remove);
   });
@@ -329,12 +329,13 @@ test.describe('mobile touch', () => {
     await expect(page.getByText('第二个会话的回答', { exact: true })).toHaveCount(0);
 
     await page.getByRole('button', { name: '打开侧边栏' }).tap();
-    const remove = page.getByRole('button', { name: '删除对话 第二个会话的问题', exact: true });
+    const remove = page.getByRole('button', { name: '管理对话 第二个会话的问题', exact: true });
     await page.screenshot({ path: '/private/tmp/cramameleon-spec-4/issue-10-shots/mobile-session-delete.png' });
-    expect(await remove.evaluate(el => getComputedStyle(el).opacity), 'delete is discoverable without hover').toBe('1');
+    expect(await remove.evaluate(el => getComputedStyle(el).opacity), 'more is discoverable without hover').toBe('1');
     const box = (await remove.boundingBox())!;
-    expect(Math.min(box.width, box.height), 'delete is a usable touch target').toBeGreaterThanOrEqual(32);
+    expect(Math.min(box.width, box.height), 'more is a usable touch target').toBeGreaterThanOrEqual(32);
     await remove.tap();
+    await page.locator('.conversation-popup .delete-action').tap();
     await expect(page.getByRole('button', { name: /第二个会话的问题/ })).toHaveCount(0);
     await expect(page.getByRole('button', { name: /^互斥讲义\.txt/ })).toBeVisible();
     await page.locator('.sidebar-scrim').tap({ position: { x: 360, y: 300 } });

@@ -1,3 +1,4 @@
+import { openConversationMenu } from './helpers/conversationMenu.ts';
 import { test, expect } from '@playwright/test';
 import { zipSync, strToU8 } from 'fflate';
 import { txt, docx, pptx, pdf } from '../materialFixtures.ts';
@@ -34,7 +35,7 @@ test('all formats run in real workers; ZIP selection, grounded quiz, cache, scop
  await chooser.setFiles([file('lecture.txt',strToU8(txt)),file('notes.md',strToU8('# 条件概率\n\n根据条件计算概率')),file('word.docx',docx()),file('deck.pptx',pptx()),file('pages.pdf',pdf())]);
  await expect(page.getByText('已导入 5 份资料。',{exact:true})).toBeVisible({timeout:45000});
  expect(requests.length).toBe(0);
- await page.locator('.materials-panel summary').click();
+ await page.locator('.materials-panel > summary').click();
  await page.getByRole('button',{name:'查看文本：pages.pdf',exact:true}).click();await expect(page.getByRole('dialog')).toContainText('第 1 页');await expect(page.getByRole('dialog')).toContainText('Conditional probability');
  await page.getByLabel('文本位置').selectOption('chunk-2');await expect(page.getByRole('dialog')).toContainText('第 2 页');await page.getByRole('button',{name:'关闭来源'}).click();
  await page.getByRole('button',{name:'查看文本：deck.pptx',exact:true}).click();await expect(page.getByRole('dialog')).toContainText('第一张');await page.getByLabel('文本位置').selectOption('chunk-2');await expect(page.getByRole('dialog')).toContainText('第二张');await page.getByRole('button',{name:'关闭来源'}).click();
@@ -51,7 +52,7 @@ test('all formats run in real workers; ZIP selection, grounded quiz, cache, scop
  expect(JSON.stringify(requests)).not.toContain('UNSELECTED_SECRET');expect(JSON.stringify(requests)).not.toContain('第一张：事件');
  await page.getByRole('button',{name:'▧ lecture.txt',exact:true}).click();await expect(page.getByRole('dialog')).toContainText('P(A∩B)/P(B)');await page.getByRole('button',{name:'关闭来源'}).click();
  await page.getByRole('button',{name:'新对话',exact:false}).click();await expect(page.getByLabel('使用资料 lecture.txt',{exact:true})).toHaveCount(0);
- await page.getByRole('button',{name:/删除对话 lecture.txt/}).click();await page.waitForTimeout(400);await page.reload();await expect(page.getByLabel('使用资料 lecture.txt',{exact:true})).toHaveCount(0);
+ await openConversationMenu(page, page.getByRole('button',{name:/管理对话 lecture.txt/})); await page.locator('.conversation-popup .delete-action').click();await page.waitForTimeout(400);await page.reload();await expect(page.getByLabel('使用资料 lecture.txt',{exact:true})).toHaveCount(0);
 });
 test('parser failures and cancellation do not save partial data or issue model requests',async({page})=>{
  let modelCalls=0;
@@ -75,7 +76,7 @@ test('parser failures and cancellation do not save partial data or issue model r
  await expect(page.getByText('松开以添加文件')).toBeVisible();
  await composer.dispatchEvent('drop',{dataTransfer});
  await expect(page.getByText('松开以添加文件')).toHaveCount(0);
- await expect(page.locator('.materials-panel summary')).toContainText('retry.txt');
+ await expect(page.locator('.materials-panel > summary')).toContainText('retry.txt');
  await expect(page.getByLabel('使用资料 retry.txt',{exact:true})).toBeChecked();
  expect(modelCalls).toBe(0);
 });
